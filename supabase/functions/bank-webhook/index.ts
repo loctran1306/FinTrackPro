@@ -189,29 +189,6 @@ Deno.serve(async (req: Request) => {
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const sixtySecondsAgo = new Date(Date.now() - 60 * 1000).toISOString();
-    const { data: recentDupes } = await supabase
-      .from('transaction_inbox')
-      .select('id')
-      .eq('user_id', user_id)
-      .eq('parsed_amount', parsed_amount)
-      .gte('created_at', sixtySecondsAgo)
-      .limit(1);
-
-    if (recentDupes && recentDupes.length > 0) {
-      return new Response(
-        JSON.stringify({
-          success: true,
-          duplicate: true,
-          message: 'Bỏ qua: Phát hiện giao dịch trùng lặp trong vòng 60 giây',
-        }),
-        {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          status: 200,
-        },
-      );
-    }
-
     // Escape _ để ILIKE không coi là ký tự đại diện.
     const walletName = isMBBank
       ? 'MBBANK_9999'
@@ -249,7 +226,7 @@ Deno.serve(async (req: Request) => {
     if (categoryError) throw categoryError;
     const suggested_category_id = suggestedCategory?.id || null;
 
-    const { data, error } = await supabase
+    const { data: insertedRows, error } = await supabase
       .from('transaction_inbox')
       .insert([
         {
@@ -265,12 +242,21 @@ Deno.serve(async (req: Request) => {
           metadata: metadata,
         },
       ])
-      .select()
-      .single();
+      .select();
 
     if (error) throw error;
 
-    return new Response(JSON.stringify({ success: true, data }), {
+    // The database trigger skips the insert if this notification already exists.
+    const data = insertedRows[0];
+    const result = data
+      ? { success: true, data }
+      : {
+          success: true,
+          duplicate: true,
+          message: 'Bỏ qua: Thông báo giao dịch đã được ghi nhận',
+        };
+
+    return new Response(JSON.stringify(result), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
     });

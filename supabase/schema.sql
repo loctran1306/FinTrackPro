@@ -494,6 +494,47 @@ $$;
 ALTER FUNCTION "public"."rls_auto_enable"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION public.skip_duplicate_bank_notification() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+declare
+  sender text := coalesce(new.sender_app, '');
+  message text := normalize(new.raw_message, NFC);
+  message_hash text := md5(message);
+  earliest_match timestamptz := statement_timestamp() - interval '60 seconds';
+begin
+  -- Dated MBBank balance alerts identify a transaction even on a late retry.
+  if sender = 'MBBank' and message ~
+    '[|]GD:[^|]+[0-9]{2}/[0-9]{2}/([0-9]{4}|[0-9]{2})[[:blank:]]+[0-9]{2}:[0-9]{2}(:[0-9]{2})?[[:space:]]*[|]SD:' then
+    earliest_match := '-infinity';
+  end if;
+
+  -- Wait for any in-flight insert of the same notification before looking it up.
+  perform pg_advisory_xact_lock(hashtextextended(
+    jsonb_build_array(new.user_id, sender, message_hash)::text, 0
+  ));
+
+  if exists (
+    select 1
+    from public.transaction_inbox as inbox
+    where inbox.user_id = new.user_id
+      and coalesce(inbox.sender_app, '') = sender
+      and md5(normalize(inbox.raw_message, NFC)) = message_hash
+      and inbox.created_at >= earliest_match
+      and normalize(inbox.raw_message, NFC) = message
+  ) then
+    return null;
+  end if;
+
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION public.skip_duplicate_bank_notification() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."transfer_money"("p_from_wallet_id" "uuid", "p_to_wallet_id" "uuid", "p_amount" numeric, "p_note" "text" DEFAULT NULL::"text") RETURNS boolean
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -808,6 +849,13 @@ CREATE INDEX "idx_inst_wallet_id" ON "public"."installments" USING "btree" ("wal
 
 
 
+CREATE INDEX idx_transaction_inbox_notification_lookup
+  ON public.transaction_inbox (
+    user_id, (coalesce(sender_app, '')), md5(normalize(raw_message, NFC)), created_at
+  );
+
+
+
 CREATE INDEX "idx_transaction_inbox_user_status" ON "public"."transaction_inbox" USING "btree" ("user_id", "status");
 
 
@@ -853,6 +901,12 @@ CREATE OR REPLACE TRIGGER "set_updated_at_transactions" BEFORE UPDATE ON "public
 
 
 CREATE OR REPLACE TRIGGER "set_updated_at_wallets" BEFORE UPDATE ON "public"."wallets" FOR EACH ROW EXECUTE FUNCTION "public"."update_modified_column"();
+
+
+
+CREATE OR REPLACE TRIGGER skip_duplicate_bank_notification
+BEFORE INSERT ON public.transaction_inbox
+FOR EACH ROW EXECUTE FUNCTION public.skip_duplicate_bank_notification();
 
 
 
