@@ -70,9 +70,13 @@ export const ProfileScreen = () => {
 
   const handleToggleSync = async (value: boolean) => {
     dispatch(setSyncEnabled(value));
-    toast.info(`Sync đã ${value ? 'Bật' : 'Tắt'}`);
+    toast.info(
+      t('profile.sync_toggled', {
+        status: value ? t('common.on') : t('common.off'),
+      }),
+    );
     if (value) {
-      toast.info('Đang đồng bộ dữ liệu...');
+      toast.info(t('profile.syncing_data'));
       await syncData();
     }
   };

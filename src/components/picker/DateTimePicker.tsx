@@ -6,6 +6,7 @@ import { useTheme } from '@shopify/restyle';
 import LunarCalendar from 'lunar-calendar';
 import moment from 'moment';
 import React, { FC, useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   StyleSheet,
   useWindowDimensions
@@ -31,6 +32,7 @@ const DateTimePicker: FC<DateTimePickerProps> = ({
   disableFuture = true,
   hideTimePicker = false,
 }) => {
+  const { t } = useTranslation();
   const { colors } = useTheme<Theme>();
   const { width } = useWindowDimensions();
   const calendarWidth = width;
@@ -202,7 +204,7 @@ const DateTimePicker: FC<DateTimePickerProps> = ({
 
       <AppButton backgroundColor="primary" onPress={handleConfirm}>
         <Text color="white" textAlign="center">
-          XÁC NHẬN
+          {t('common.confirm').toUpperCase()}
         </Text>
       </AppButton>
     </Box>

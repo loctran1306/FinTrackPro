@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTheme } from '@shopify/restyle';
 import { Theme } from '@/theme';
@@ -11,12 +12,13 @@ interface Props {
 }
 
 const AppModal = ({ visible, onClose, children }: Props) => {
+  const { t } = useTranslation();
   const { colors } = useTheme<Theme>();
   const { width, height } = useWindowDimensions();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Đóng popup" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('common.close_popup')} />
         <View style={[styles.panel, {
           backgroundColor: colors.card,
           width: Math.min(width - SPACING.m * 2, 440), maxHeight: height * 0.84,

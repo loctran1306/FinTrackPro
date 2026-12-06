@@ -14,10 +14,10 @@ import { ActivityIndicator, ScrollView, TouchableOpacity } from 'react-native';
 import LoadingWithLogo from '../loading/LoadingWithLogo';
 
 const QUICK_ACTIONS = [
-  { label: 'Cà phê 30k', icon: 'mug-saucer' },
-  { label: 'Xăng xe 50k', icon: 'car' },
-  { label: 'Đi chợ 200k', icon: 'cart-shopping' },
-  { label: 'Ăn tối 150k', icon: 'utensils' },
+  { labelKey: 'quickTransaction.sample_coffee' as const, icon: 'mug-saucer' },
+  { labelKey: 'quickTransaction.sample_gas' as const, icon: 'car' },
+  { labelKey: 'quickTransaction.sample_grocery' as const, icon: 'cart-shopping' },
+  { labelKey: 'quickTransaction.sample_dinner' as const, icon: 'utensils' },
 ];
 
 export interface QuickTransactionBottomSheetRef {
@@ -65,7 +65,7 @@ const QuickTransactionBottomSheet = forwardRef<AppBottomSheetRef, Props>(
         {/* Header */}
         <Box marginBottom="m">
           <Text variant="header" textAlign="center">
-            Nhập nhanh giao dịch
+            {t('quickTransaction.heading')}
           </Text>
           <Text
             variant="caption"
@@ -103,30 +103,33 @@ const QuickTransactionBottomSheet = forwardRef<AppBottomSheetRef, Props>(
           }}
           style={{ marginHorizontal: -SPACING.m }}
         >
-          {QUICK_ACTIONS.map(({ label, icon }) => (
-            <TouchableOpacity
-              key={label}
-              onPress={() => onChangeText(label)}
-              disabled={busy}
-              activeOpacity={0.7}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-                paddingHorizontal: SPACING.m,
-                paddingVertical: SPACING.s,
-                borderRadius: 9999,
-                backgroundColor: colors.primary + '20',
-                borderWidth: 1,
-                borderColor: colors.primary + '40',
-              }}
-            >
-              <AppIcon name={icon} size={18} color="primary" />
-              <Text variant="caption" fontFamily="semiBold" color="primary">
-                {label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {QUICK_ACTIONS.map(({ labelKey, icon }) => {
+            const label = t(labelKey);
+            return (
+              <TouchableOpacity
+                key={labelKey}
+                onPress={() => onChangeText(label)}
+                disabled={busy}
+                activeOpacity={0.7}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: SPACING.m,
+                  paddingVertical: SPACING.s,
+                  borderRadius: 9999,
+                  backgroundColor: colors.primary + '20',
+                  borderWidth: 1,
+                  borderColor: colors.primary + '40',
+                }}
+              >
+                <AppIcon name={icon} size={18} color="primary" />
+                <Text variant="caption" fontFamily="semiBold" color="primary">
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
 
         {/* Input */}
@@ -146,7 +149,7 @@ const QuickTransactionBottomSheet = forwardRef<AppBottomSheetRef, Props>(
             onChangeText={onChangeText}
             editable={!busy}
             maxLength={500}
-            placeholder="Ví dụ: Ăn sáng 50k"
+            placeholder={t('quickTransaction.input_placeholder')}
             placeholderTextColor={colors.secondaryText}
             style={{
               flex: 1,

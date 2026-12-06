@@ -10,6 +10,7 @@ import {
   vec,
 } from '@shopify/react-native-skia';
 import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Platform,
   View,
@@ -73,6 +74,7 @@ const BarChart = ({
   selectedIndex,
   onSelect,
 }: BarChartProps) => {
+  const { t } = useTranslation();
   const font =
     useFont(
       require('../../../assets/fonts/static/LexendDeca-SemiBold.ttf'),
@@ -276,13 +278,13 @@ const BarChart = ({
       <View style={styles.legend}>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: BUDGET_COLOR }]} />
-          <Text style={styles.legendText}>Hạn mức</Text>
+          <Text style={styles.legendText}>{t('finance.budget_limit')}</Text>
         </View>
         <View style={styles.legendItem}>
           <View
             style={[styles.legendDot, { backgroundColor: COLORS.primary }]}
           />
-          <Text style={styles.legendText}>Chi tiêu</Text>
+          <Text style={styles.legendText}>{t('finance.expense')}</Text>
         </View>
       </View>
 

@@ -216,7 +216,7 @@ const CategoryDetail = ({ categoryId, category, transactions = [] }: Props) => {
             >
               <AppIcon name="circle-info" size={16} color={colors.primary} />
               <Text variant="label" flex={1}>
-                {`Còn lại: ${formatVND(Number(category?.remaining))}`}
+                {`${t('finance.remaining')}: ${formatVND(Number(category?.remaining))}`}
               </Text>
             </Box>
           ) : null}

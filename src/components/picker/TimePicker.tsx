@@ -3,6 +3,7 @@ import { RADIUS, SPACING } from '@/theme/constant';
 import { useTheme } from '@shopify/restyle';
 import { Box, Text } from '@theme/components';
 import React, { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 
 interface TimePickerProps {
@@ -26,6 +27,7 @@ const TimePicker: React.FC<TimePickerProps> = ({
   visibleItems = 2,
   offset = 5,
 }) => {
+  const { t } = useTranslation();
   const { colors } = useTheme<Theme>();
   const hourScrollRef = useRef<ScrollView>(null);
   const minuteScrollRef = useRef<ScrollView>(null);
@@ -133,7 +135,7 @@ const TimePicker: React.FC<TimePickerProps> = ({
           textAlign="center"
           color="secondaryText"
         >
-          Chọn giờ
+          {t('common.select_time')}
         </Text>
       )}
       <Box

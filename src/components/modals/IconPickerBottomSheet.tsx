@@ -21,6 +21,7 @@ import { COLORS } from '@/theme';
 import { RADIUS, SPACING } from '@/theme/constant';
 import { useTheme } from '@shopify/restyle';
 import { Theme } from '@/theme';
+import { useTranslation } from 'react-i18next';
 
 const { width } = Dimensions.get('window');
 const COLS = 4;
@@ -40,6 +41,7 @@ export interface IconPickerBottomSheetRef {
 
 const IconPickerBottomSheet = forwardRef<IconPickerBottomSheetRef, Props>(
   ({ onSelect, selectedIcon }, ref) => {
+    const { t } = useTranslation();
     const { colors } = useTheme<Theme>();
     const bottomSheetRef = useRef<AppBottomSheetRef>(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -85,7 +87,7 @@ const IconPickerBottomSheet = forwardRef<IconPickerBottomSheetRef, Props>(
       >
         <Box paddingHorizontal="m">
           <Text variant="subheader" marginBottom="m">
-            Chọn biểu tượng
+            {t('common.select_icon')}
           </Text>
 
           <TextInput
@@ -93,7 +95,7 @@ const IconPickerBottomSheet = forwardRef<IconPickerBottomSheetRef, Props>(
               styles.searchBar,
               { backgroundColor: colors.card, color: colors.text }
             ]}
-            placeholder="Tìm theo tên ví dụ: 'Ăn uống', 'Car'..."
+            placeholder={t('common.search_icon_placeholder')}
             placeholderTextColor={colors.secondaryText}
             value={searchQuery}
             onChangeText={setSearchQuery}

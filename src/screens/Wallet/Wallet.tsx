@@ -119,7 +119,7 @@ const WalletScreenInner = ({ wallets, financeOverview }: Props) => {
             </Box>
             <Box>
               <Text variant="label" color="secondaryText">
-                Tổng tài sản
+                {t('finance.total_assets')}
               </Text>
               <Text variant="header">{formatVND(financeOverview?.total_assets || 0, hiddenCurrency)}</Text>
             </Box>
@@ -163,7 +163,7 @@ const WalletScreenInner = ({ wallets, financeOverview }: Props) => {
           >
             <AppIcon name="credit-card" size={16} color={colors.danger} />
             <Text variant="label" flex={1}>
-              Dư nợ thẻ tín dụng
+              {t('finance.credit_debt')}
             </Text>
             <Text variant="label" fontFamily="semiBold" color="danger">
               {formatVND(financeOverview?.total_liabilities || 0, hiddenCurrency)}

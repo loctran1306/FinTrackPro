@@ -5,6 +5,7 @@ import { toast } from '@/utils/toast';
 import { useTheme } from '@shopify/restyle';
 import { evaluate } from 'mathjs';
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Dimensions } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import AppButton from '../button/AppButton';
@@ -23,6 +24,7 @@ const CalculatorKeyboard: React.FC<CalculatorKeyboardProps> = ({
   onDone,
   initialValue = 0,
 }) => {
+  const { t } = useTranslation();
   const { colors } = useTheme<Theme>();
   const [expr, setExpr] = useState<string>(
     initialValue ? initialValue.toString() : '',
@@ -78,7 +80,7 @@ const CalculatorKeyboard: React.FC<CalculatorKeyboardProps> = ({
         return;
       } catch (error) {
         console.log(error);
-        toast.error('Biểu thức chưa đúng.');
+        toast.error(t('warning.invalid_expression'));
         return;
       }
     } else if (btn === '=') {
@@ -86,7 +88,7 @@ const CalculatorKeyboard: React.FC<CalculatorKeyboardProps> = ({
         newExpr = evaluate(expr || '0').toString();
       } catch (error) {
         console.log(error);
-        toast.error('Biểu thức chưa đúng.');
+        toast.error(t('warning.invalid_expression'));
         newExpr = 'Error';
       }
     } else {

@@ -3,6 +3,12 @@ export const resources = {
     translation: {
       quickTransaction: {
         "title": "Nhập nhanh",
+        "heading": "Nhập nhanh giao dịch",
+        "input_placeholder": "Ví dụ: Ăn sáng 50k",
+        "sample_coffee": "Cà phê 30k",
+        "sample_gas": "Xăng xe 50k",
+        "sample_grocery": "Đi chợ 200k",
+        "sample_dinner": "Ăn tối 150k",
         "noModel": "Không có model",
         "description": "Xử lý ngay trên iPhone. Nhập một khoản thu hoặc chi, rồi kiểm tra bản nháp trước khi lưu.",
         "placeholder": "Hôm qua ăn trưa 65k bằng tiền mặt",
@@ -110,6 +116,10 @@ export const resources = {
         error: 'Lỗi',
         select: 'Chọn',
         confirm: 'Xác nhận',
+        close_popup: 'Đóng popup',
+        select_icon: 'Chọn biểu tượng',
+        search_icon_placeholder: "Tìm theo tên ví dụ: 'Ăn uống', 'Car'...",
+        select_time: 'Chọn giờ',
       },
       warning: {
         enter_category_name: 'Vui lòng nhập tên danh mục',
@@ -131,6 +141,7 @@ export const resources = {
         enter_installment_fee_amount: 'Vui lòng nhập phí trả góp',
         enter_installment_tenure_months: 'Vui lòng nhập số tháng trả góp',
         select_wallet: 'Vui lòng chọn ví',
+        invalid_expression: 'Biểu thức chưa đúng.',
       },
       time: {
         today: 'Hôm nay',
@@ -145,6 +156,7 @@ export const resources = {
         continue_with_google: 'Tiếp tục với Google',
         by_logging_in: 'Bằng cách đăng nhập, bạn đồng ý với',
         terms_and_conditions: 'Điều khoản & Chính sách',
+        of_our_terms_and_conditions: 'của điều khoản và chính sách',
       },
       finance: {
         amount: 'Số tiền',
@@ -228,6 +240,7 @@ export const resources = {
         no_note: 'Không có ghi chú',
         save_transaction: 'Lưu giao dịch',
         credit_wallet: 'Thẻ tín dụng',
+        credit_debt: 'Dư nợ thẻ tín dụng',
         pay_credit: 'Thanh toán',
         credit_payment_amount: 'Số tiền thanh toán thẻ',
         tap_to_enter_amount: 'Chạm để nhập số tiền',
@@ -261,6 +274,7 @@ export const resources = {
         this_week: 'Tuần này',
         this_month: 'Tháng này',
         last_month: 'Tháng trước',
+        search_placeholder: 'Tìm theo số tiền hoặc ghi chú...',
       },
       profile: {
         logout: 'Đăng xuất',
@@ -283,6 +297,8 @@ export const resources = {
         notifications_desc: 'Cảnh báo ngân sách',
         sync_supabase: 'Đồng bộ Supabase',
         sync_supabase_desc: 'Tắt để test Offline mode',
+        sync_toggled: 'Sync đã {{status}}',
+        syncing_data: 'Đang đồng bộ dữ liệu...',
       },
       installment: {
         name: 'Tên',
@@ -305,6 +321,12 @@ export const resources = {
     translation: {
       quickTransaction: {
         "title": "Quick entry",
+        "heading": "Quick Transaction Entry",
+        "input_placeholder": "E.g.: Breakfast 50k",
+        "sample_coffee": "Coffee 30k",
+        "sample_gas": "Gas 50k",
+        "sample_grocery": "Grocery 200k",
+        "sample_dinner": "Dinner 150k",
         "noModel": "No model available",
         "description": "Processed on your iPhone. Describe one income or expense, then review the draft before saving.",
         "placeholder": "Lunch yesterday, 65k VND, paid with cash",
@@ -412,6 +434,10 @@ export const resources = {
         error: 'Error',
         select: 'Select',
         confirm: 'Confirm',
+        close_popup: 'Close popup',
+        select_icon: 'Select icon',
+        search_icon_placeholder: "Search by name e.g.: 'Food', 'Car'...",
+        select_time: 'Select time',
       },
       warning: {
         enter_category_name: 'Please enter category name',
@@ -422,12 +448,19 @@ export const resources = {
           'Are you sure you want to delete this category? The related transactions will not be deleted.',
         delete_category_error_dependency:
           'Cannot delete this category because it has related transactions.',
+        enter_wallet_name: 'Please enter wallet name',
+        enter_wallet_amount: 'Please enter amount',
+        delete_wallet_confirm:
+          'Are you sure you want to delete this wallet? The related transactions will not be deleted.',
+        delete_wallet_error_dependency:
+          'Cannot delete this wallet because it has related transactions.',
         enter_installment_name: 'Please enter installment name',
         enter_installment_amount: 'Please enter installment amount',
         enter_installment_fee_amount: 'Please enter installment fee amount',
         enter_installment_tenure_months:
           'Please enter installment tenure months',
         select_wallet: 'Please select wallet',
+        invalid_expression: 'Invalid expression.',
       },
       time: {
         today: 'Today',
@@ -482,6 +515,7 @@ export const resources = {
         delete_wallet: 'Delete Wallet',
         delete_wallet_success: 'Delete Wallet Success',
         delete_wallet_error: 'Delete Wallet Error',
+        wallet_active_description: 'Hide wallet from list (keep data)',
         remaining: 'Remaining',
         category: 'Category',
         category_name: 'Category Name',
@@ -517,6 +551,7 @@ export const resources = {
         add_transaction_error: 'Add Transaction Error',
         save_transaction: 'Save Transaction',
         credit_wallet: 'Credit Wallet',
+        credit_debt: 'Credit Card Debt',
         pay_credit: 'Pay',
         credit_payment_amount: 'Credit payment amount',
         tap_to_enter_amount: 'Tap to enter amount',
@@ -559,6 +594,7 @@ export const resources = {
         this_week: 'This week',
         this_month: 'This month',
         last_month: 'Last month',
+        search_placeholder: 'Search by amount or note...',
       },
       profile: {
         logout: 'Log out',
@@ -581,6 +617,8 @@ export const resources = {
         notifications_desc: 'Budget alerts',
         sync_supabase: 'Sync Supabase',
         sync_supabase_desc: 'Turn off to test Offline mode',
+        sync_toggled: 'Sync {{status}}',
+        syncing_data: 'Syncing data...',
       },
       installment: {
         name: 'Name',

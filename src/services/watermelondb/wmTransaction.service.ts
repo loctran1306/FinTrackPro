@@ -19,6 +19,7 @@ export interface TransactionFilter {
   categoryId?: string | null;
   dateFrom?: number | null;   // timestamp
   dateTo?: number | null;     // timestamp
+  searchQuery?: string | null;
 }
 
 const buildFilterClauses = (
@@ -53,6 +54,25 @@ const buildFilterClauses = (
     clauses.push(Q.where('date', Q.gte(filter.dateFrom)));
   } else if (filter?.dateTo) {
     clauses.push(Q.where('date', Q.lte(filter.dateTo)));
+  }
+
+  const searchQuery = filter?.searchQuery?.trim();
+  if (searchQuery) {
+    const noteClause = Q.where(
+      'note',
+      Q.like(`%${Q.sanitizeLikeString(searchQuery)}%`),
+    );
+    const numericDigits = searchQuery.replace(/[.,\s]/g, '');
+    if (/^\d+$/.test(numericDigits)) {
+      clauses.push(
+        Q.or(
+          noteClause,
+          Q.where('amount', Q.like(`%${Q.sanitizeLikeString(numericDigits)}%`)),
+        ),
+      );
+    } else {
+      clauses.push(noteClause);
+    }
   }
 
   return clauses;

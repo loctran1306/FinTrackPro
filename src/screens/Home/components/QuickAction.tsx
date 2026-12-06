@@ -51,7 +51,7 @@ const QuickAction = ({ onCreateWallet, onQuickTransaction, onOpenInbox, inboxCou
     
     {
       id: 'quick',
-      label: t('finance.quick_entry') || 'Nhập nhanh',
+      label: t('finance.quick_entry'),
       icon: <AppIcon name="pen-to-square" size={20} color={colors.primary} />,
       onMainPress: onQuickTransaction,
     },
