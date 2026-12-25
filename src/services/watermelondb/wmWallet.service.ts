@@ -91,17 +91,6 @@ export const observeCreditWallets = (
   );
 };
 
-export const observePaymentWallets = (userId: string): Observable<Wallet[]> => {
-  return database.collections
-    .get<Wallet>('wallets')
-    .query(
-      Q.where('user_id', userId),
-      Q.where('wallet_type', Q.notIn(['credit'])),
-      Q.sortBy('current_balance', Q.desc),
-      Q.sortBy('display_name', Q.asc),
-    )
-    .observeWithColumns(['display_name', 'wallet_type', 'current_balance']);
-};
 // THÊM VÍ MỚI
 export const createWallet = async (data: {
   displayName: string;

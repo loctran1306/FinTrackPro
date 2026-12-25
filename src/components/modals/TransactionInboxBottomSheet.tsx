@@ -38,6 +38,10 @@ import {
   StyleSheet,
 } from 'react-native';
 
+export interface TransactionInboxBottomSheetRef extends AppBottomSheetRef {
+  refresh: () => Promise<void>;
+}
+
 interface Props {
   userId?: string;
   online: boolean;
@@ -100,7 +104,10 @@ const InboxButton = ({
   );
 };
 
-const TransactionInboxBottomSheet = forwardRef<AppBottomSheetRef, Props>(
+const TransactionInboxBottomSheet = forwardRef<
+  TransactionInboxBottomSheetRef,
+  Props
+>(
   function TransactionInboxBottomSheet(
     { userId, online, onPendingCountChange },
     ref,
@@ -195,6 +202,7 @@ const TransactionInboxBottomSheet = forwardRef<AppBottomSheetRef, Props>(
     useImperativeHandle(ref, () => ({
       expand: handleOpenInbox,
       close: handleCloseInbox,
+      refresh,
     }));
 
     const handleReview = (row: InboxItem) => setSelected(row);

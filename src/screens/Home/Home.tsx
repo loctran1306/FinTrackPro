@@ -29,7 +29,9 @@ import HomeOverview from './components/HomeOverview';
 import HomeTransaction from './components/HomeTransaction';
 import QuickAction from './components/QuickAction';
 import WalletList from './components/WalletList';
-import TransactionInboxBottomSheet from '@/components/modals/TransactionInboxBottomSheet';
+import TransactionInboxBottomSheet, {
+  TransactionInboxBottomSheetRef,
+} from '@/components/modals/TransactionInboxBottomSheet';
 
 export const HomeScreen = () => {
   const { t } = useTranslation();
@@ -74,7 +76,7 @@ export const HomeScreen = () => {
     if (session?.user?.id) {
       await autoBillDueInstallmentItems(session.user.id);
     }
-    await syncData();
+    await Promise.all([syncData(), inboxRef.current?.refresh()]);
   };
 
   const handleCreateWallet = (type: WALLET_TYPE) => {
@@ -102,7 +104,7 @@ export const HomeScreen = () => {
 
   const bottomSheetRef = useRef<AppBottomSheetRef>(null);
   const quickTransactionRef = useRef<AppBottomSheetRef>(null);
-  const inboxRef = useRef<AppBottomSheetRef>(null);
+  const inboxRef = useRef<TransactionInboxBottomSheetRef>(null);
   const bottomTabBarHeight = useBottomTabBarHeight();
 
   return (

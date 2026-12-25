@@ -106,10 +106,8 @@ Deno.test('decimal thousands and safe summaries preserve the original VND amount
     equal(rows[0].metadata.dated_mb, true);
     equal(rows[0].metadata.notification_hash.length, 64);
     equal(rows[0].sender_app, 'MBBank');
-    equal(
-      /11112222|PRIVATE|9.000/.test(JSON.stringify(rows) + await res.text()),
-      false,
-    );
+    equal(rows[0].note, 'PRIVATE');
+    equal(rows[0].raw_message, message.replace('SD:9.000 VND', 'SD:xxxVND'));
   }
 });
 
@@ -159,7 +157,7 @@ Deno.test('ambiguous amounts require manual input and never copy account digits'
     equal(rows.length, 1);
     equal(rows[0].parsed_amount, null);
     equal(rows[0].metadata.original_amount_vnd, null);
-    equal(rows[0].raw_message.includes('111122223333'), false);
+    equal(rows[0].raw_message, raw);
   }
 });
 
@@ -428,7 +426,7 @@ Deno.test('separate marketing footers and signed balance changes preserve the ac
   equal((await notify('Số dư: -150.000 VND')).writes.length, 0);
   equal((await notify('Ưu đãi -150.000 VND')).writes.length, 0);
 });
-Deno.test('Techcombank expense and income without currency suffix are parsed', async () => {
+Deno.test('Techcombank expenses are parsed and income is ignored', async () => {
   const sendTcb = async (raw: string) => {
     const writes: { row: BankSuggestion; category: string | null }[] = [];
     const response = await handleWebhook(
@@ -451,18 +449,98 @@ Deno.test('Techcombank expense and income without currency suffix are parsed', a
   equal(expense.writes[0].row.parsed_type, 'expense');
   equal(expense.writes[0].row.parsed_amount, '10.000');
   equal(expense.writes[0].row.sender_app, 'Techcombank');
-  equal(expense.writes[0].row.note, 'Chi tiêu Techcombank');
+  equal(expense.writes[0].row.note, 'TRAN THANH LOC chuyen');
+  equal(expense.writes[0].category, 'Ăn uống');
 
   const income = await sendTcb(
     'Tài khoản 324477779999\nSố tiền GD: + 10,000\nSố dư:  10,000\nTRAN THANH LOC chuyen tien',
   );
-  equal(income.result.success, true);
-  equal(income.writes.length, 1);
-  equal(income.writes[0].row.parsed_type, 'income');
-  equal(income.writes[0].row.parsed_amount, '10.000');
-  equal(income.writes[0].row.sender_app, 'Techcombank');
-  equal(income.writes[0].row.note, 'Thu nhập Techcombank');
-  equal(income.writes[0].category, null);
+  equal(income.result.ignored, true);
+  equal(income.writes.length, 0);
+
+  // Even if sender_app is wrong (e.g. MBBank from a reused Shortcut), ignore Techcombank income.
+  const wrongSender = await notify(
+    'Tài khoản 324477779999\nSố tiền GD: + 10,000\nSố dư:  10,000\nTRAN THANH LOC chuyen tien',
+  );
+  equal(wrongSender.result.ignored, true);
+  equal(wrongSender.writes.length, 0);
+
+  // Real Techcombank iOS push format: "- VND 500,000" / "+ VND 500,000" (currency before amount).
+  const tcbPushExpense = await notify(
+    '- VND 500,000\nTài khoản: 869977779999\nSố dư: VND  838,000\nTRAN THANH LOC chuyen. Ma tham chieu 523575',
+  );
+  equal(tcbPushExpense.writes.length, 1);
+  equal(tcbPushExpense.writes[0].row.sender_app, 'Techcombank');
+  equal(tcbPushExpense.writes[0].row.parsed_type, 'expense');
+  equal(tcbPushExpense.writes[0].row.parsed_amount, '500.000');
+  equal(tcbPushExpense.writes[0].row.note, 'TRAN THANH LOC chuyen');
+  equal(
+    tcbPushExpense.writes[0].row.raw_message,
+    '- VND 500,000\nTài khoản: 8699xxx9999\nSố dư: xxx VNĐ\nTRAN THANH LOC chuyen. Ma tham chieu 523575',
+  );
+  equal(tcbPushExpense.writes[0].category, 'Ăn uống');
+
+  const tcbPushIncome = await notify(
+    '+ VND 500,000\nTài khoản: 869977779999\nSố dư: VND  1,338,000\nTRAN THANH LOC chuyen',
+  );
+  equal(tcbPushIncome.result.ignored, true);
+  equal(tcbPushIncome.writes.length, 0);
+
+  // Sacombank masks available credit limit in raw_message while extracting merchant into note.
+  const sacombankWrites: { row: BankSuggestion; category: string | null }[] = [];
+  const sacombankRes = await handleWebhook(
+    request(
+      'Sacombankpay: Thông báo giao dịch\nNgày 24/12/2026 22:12 thẻ Visa Platinum Cashback 8522 giao dịch 79,000 VND tại 9PAY*TikTok Shop S... Mã giao dịch 691216. Hạn mức khả dụng: 20,293,947 VND. Liên hệ 1800585888/+842835266060',
+      { sender_app: 'Sacombank' },
+    ),
+    config,
+    (row, category) => {
+      sacombankWrites.push({ row, category });
+      return Promise.resolve({ id: 'fixture', status: row.status });
+    },
+  );
+  equal(sacombankRes.status, 200);
+  equal(sacombankWrites.length, 1);
+  equal(sacombankWrites[0].row.note, '9PAY*TikTok Shop S');
+  equal(sacombankWrites[0].row.raw_message.includes('Hạn mức khả dụng: xxx VND'), true);
+  equal(sacombankWrites[0].row.raw_message.includes('20,293,947'), false);
+
+  // MB VISA must stay MBBank (not Techcombank), extract merchant note, and mask Hạn mức còn lại.
+  const mbVisaWrites: { row: BankSuggestion; category: string | null }[] = [];
+  const mbVisaRes = await handleWebhook(
+    request(
+      'Thông báo biến động số dư\nMB VISA: SD THE [484804....2354]|Ngày GD: [2026-12-17 12:47:36]|Số tiền GD: - 165,556 VND|Hạn mức còn lại: 40,823,444 VND|Nội dung giao dịch: Giao dịch chi tiêu tại Google YouTubePremium',
+      { sender_app: 'MBBank' },
+    ),
+    config,
+    (row, category) => {
+      mbVisaWrites.push({ row, category });
+      return Promise.resolve({ id: 'fixture', status: row.status });
+    },
+  );
+  equal(mbVisaRes.status, 200);
+  equal(mbVisaWrites.length, 1);
+  equal(mbVisaWrites[0].row.sender_app, 'MBBank');
+  equal(mbVisaWrites[0].row.parsed_type, 'expense');
+  equal(mbVisaWrites[0].row.parsed_amount, '165.556');
+  equal(mbVisaWrites[0].row.note, 'Google YouTubePremium');
+  equal(mbVisaWrites[0].row.raw_message.includes('Hạn mức còn lại: xxx VND'), true);
+  equal(mbVisaWrites[0].row.raw_message.includes('40,823,444'), false);
+
+  // Even if sender_app is omitted, detect Techcombank from "Số tiền GD: +/- ...".
+  const writesNoSender: { row: BankSuggestion; category: string | null }[] = [];
+  const resNoSender = await handleWebhook(
+    request('Tài khoản 324477779999\nSố tiền GD: - 10,000\nSố dư:  0\nTRAN THANH LOC chuyen'),
+    config,
+    (row, category) => {
+      writesNoSender.push({ row, category });
+      return Promise.resolve({ id: 'fixture', status: row.status });
+    },
+  );
+  equal(resNoSender.status, 200);
+  equal(writesNoSender.length, 1);
+  equal(writesNoSender[0].row.sender_app, 'Techcombank');
+  equal(writesNoSender[0].row.parsed_amount, '10.000');
 });
 
 Deno.test('MBBank balance-change header does not truncate the transaction', async () => {
@@ -472,6 +550,9 @@ Deno.test('MBBank balance-change header does not truncate the transaction', asyn
   equal(result.success, true);
   equal(writes.length, 1);
   equal(writes[0].row.parsed_amount, '25.000');
+  equal(writes[0].row.note, 'banh mi');
+  equal(writes[0].row.raw_message.includes('SD: xxxVND'), true);
+  equal(writes[0].row.raw_message.includes('2,928,960'), false);
   equal(writes[0].row.sender_app, 'MBBank');
 });
 

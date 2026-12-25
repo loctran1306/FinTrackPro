@@ -7,9 +7,9 @@ import { addOpacity } from '@/helpers/color.helper';
 import { formatVND } from '@/helpers/currency.helper';
 import Wallet from '@/models/Wallet';
 import { RootStackParamList } from '@/navigation/types';
+import React, { useMemo } from 'react';
 import {
-  observeCreditWallets,
-  observePaymentWallets,
+  observeWallets,
 } from '@/services/watermelondb/wmWallet.service';
 import { useAppSelector } from '@/store/hooks';
 import { Theme } from '@/theme';
@@ -24,8 +24,7 @@ import { ScrollView, View, useWindowDimensions } from 'react-native';
 import AppButton from '@/components/button/AppButton';
 
 type Props = {
-  creditWallets: Wallet[];
-  paymentWallets: Wallet[];
+  wallets: Wallet[];
 };
 
 const getWalletIcon = (type: string) =>
@@ -33,7 +32,7 @@ const getWalletIcon = (type: string) =>
 const getWalletColor = (type: string) =>
   WALLET_TYPE_COLOR[type as keyof typeof WALLET_TYPE_COLOR] ?? '#8E8E93';
 
-const WalletListEnhanced = ({ creditWallets, paymentWallets }: Props) => {
+const WalletListEnhanced = ({ wallets }: Props) => {
   const { t } = useTranslation();
   const { colors } = useTheme<Theme>();
   const { width: windowWidth } = useWindowDimensions();
@@ -41,6 +40,18 @@ const WalletListEnhanced = ({ creditWallets, paymentWallets }: Props) => {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { hiddenCurrency } = useAppSelector(state => state.global);
   const widthItem = windowWidth / 2 - SPACING.m * 1.5;
+
+  const { paymentWallets, creditWallets, jarWallets } = useMemo(() => {
+    const payment: Wallet[] = [];
+    const credit: Wallet[] = [];
+    const jar: Wallet[] = [];
+    for (const wallet of wallets ?? []) {
+      if (wallet.walletType === 'credit') credit.push(wallet);
+      else if (wallet.walletType === 'jar') jar.push(wallet);
+      else payment.push(wallet);
+    }
+    return { paymentWallets: payment, creditWallets: credit, jarWallets: jar };
+  }, [wallets]);
 
   const renderWalletCard = (wallet: Wallet) => {
     const walletColor = getWalletColor(wallet.walletType);
@@ -136,13 +147,23 @@ const WalletListEnhanced = ({ creditWallets, paymentWallets }: Props) => {
           {(creditWallets ?? []).map(renderWalletCard)}
         </ScrollView>
       </Box>
+      <Box gap="s">
+        <Text variant="subheader">{t('finance.jar_wallet')}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          nestedScrollEnabled
+          contentContainerStyle={{ gap: SPACING.m }}
+        >
+          {(jarWallets ?? []).map(renderWalletCard)}
+        </ScrollView>
+      </Box>
     </Box>
   );
 };
 
 const enhance = withObservables(['userId'], ({ userId }: { userId: string }) => ({
-  creditWallets: observeCreditWallets(userId || ''),
-  paymentWallets: observePaymentWallets(userId || ''),
+  wallets: observeWallets(userId || ''),
 }));
 
 const EnhancedWalletList = enhance(WalletListEnhanced);

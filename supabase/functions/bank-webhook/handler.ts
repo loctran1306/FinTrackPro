@@ -99,13 +99,75 @@ async function sha256Hex(value: string) {
   ).join('');
 }
 
+function extractNote(
+  bank: 'MBBank' | 'Sacombank' | 'Techcombank' | null,
+  message: string,
+): string | null {
+  let raw: string | undefined;
+  if (bank === 'MBBank') {
+    raw =
+      message.match(/\b(?:ND|N[ộo]i dung)\s*:\s*([^|\r\n]+)/iu)?.[1] ??
+      message.match(
+        /N[ộo]i dung\s*giao\s*d[ịi]ch\s*:\s*(?:Giao\s*d[ịi]ch\s*chi\s*ti[êe]u\s*t[ạa]i\s*)?([^|\r\n]+)/iu,
+      )?.[1];
+  } else if (bank === 'Sacombank') {
+    raw = message.match(
+      /\bt[ạa]i\s+(.+?)(?=\s*(?:\.{2,}|M[ãa]\s*giao\s*d[ịi]ch|H[ạa]n\s*m[ứu]c|[\r\n|]|$))/iu,
+    )?.[1];
+  } else if (bank === 'Techcombank') {
+    const lines = message.split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean);
+    const balanceIdx = lines.findIndex((line) => /\bs[ốo]\s*d[ưu](?![\p{L}\p{N}_])/iu.test(line));
+    const desc = balanceIdx >= 0 ? lines.slice(balanceIdx + 1).join(' ') : '';
+    raw = desc.replace(/\.?\s*M[ãa]\s*tham\s*chi[ếe]u\b.*$/iu, '');
+  }
+  const cleaned = raw
+    ?.replace(/\b\d{8,}\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+  return cleaned || null;
+}
+
+function formatRawMessage(
+  bank: 'MBBank' | 'Sacombank' | 'Techcombank' | null,
+  message: string,
+): string {
+  if (bank === 'MBBank') {
+    return message
+      .replace(
+        /(\bSD\s*:\s*)[+\-]?[\d,.]+\s*(?:VND|VNĐ|đ|d)?/giu,
+        '$1xxxVND',
+      )
+      .replace(
+        /(h[ạa]n\s*m[ứu]c\s*c[òo]n\s*l[ạa]i\s*:\s*)[+\-]?[\d,.]+\s*(?:VND|VNĐ|đ|d)?/giu,
+        '$1xxx VND',
+      );
+  }
+  if (bank === 'Sacombank') {
+    return message.replace(
+      /(h[ạa]n\s*m[ứu]c\s*kh[ảa]\s*d[ụu]ng\s*:\s*)[+\-]?[\d,.]+\s*(?:VND|VNĐ|đ|d)?/giu,
+      '$1xxx VND',
+    );
+  }
+  if (bank !== 'Techcombank') return message;
+  return message
+    .replace(
+      /(t[àa]i\s*kho[ảa]n\s*:?\s*)(\d{4})\d*(\d{4})/giu,
+      '$1$2xxx$3',
+    )
+    .replace(
+      /(s[ốo]\s*d[ưu]\s*:\s*)(?:VND\s*)?[\d,.]+(?:\s*(?:VND|VNĐ|đ|d))?/giu,
+      '$1xxx VNĐ',
+    );
+}
+
 export interface BankSuggestion {
   user_id: string;
   webhook_credential_id?: string;
   sender_app: 'MBBank' | 'Sacombank' | 'Techcombank' | null;
   raw_message: string;
   parsed_amount: string | null;
-  parsed_type: 'expense' | 'income' | 'transfer';
+  parsed_type: 'expense' | 'transfer';
   note: string;
   status: 'pending';
   metadata: {
@@ -217,8 +279,10 @@ export async function handleWebhook(
 
   const message = raw_message.normalize('NFC');
   const sender = typeof sender_app === 'string' ? sender_app.trim() : '';
-  const ignored = (reason: string) =>
-    respond({ success: true, ignored: true, message: reason });
+  const ignored = (reason: string) => {
+    console.log('webhook_ignored', { reason });
+    return respond({ success: true, ignored: true, message: reason });
+  };
   if (containsSecret([title, sender, message].join(' '))) {
     return ignored('Bỏ qua thông báo bảo mật');
   }
@@ -242,10 +306,17 @@ export async function handleWebhook(
   }
 
   const source = sender || message;
-  const bank = /sacombank/i.test(source)
-    ? 'Sacombank'
-    : /techcombank|\btcb\b/i.test(source)
+  const isMbVisa = /\bMB\s*VISA\b/i.test([sender, title, message].filter(Boolean).join(' '));
+  const isTcbFormat =
+    !isMbVisa &&
+    (/s[ốo]\s*ti[ềe]n\s*gd\s*[:=]\s*[\+\-–−]\s*[\d,.]+/iu.test(message) ||
+      /(?:^|[\r\n|])\s*[\+\-–−]\s*VND\s*[\d,.]+/iu.test(message));
+  const bank = isMbVisa
+    ? 'MBBank'
+    : isTcbFormat || /techcombank|\btcb\b/i.test([sender, title, message].filter(Boolean).join(' '))
     ? 'Techcombank'
+    : /sacombank/i.test(source)
+    ? 'Sacombank'
     : /mb\s*bank/i.test(source) || (!sender && message.includes('|GD:'))
     ? 'MBBank'
     : null;
@@ -279,16 +350,15 @@ export async function handleWebhook(
     return ignored('Bỏ qua thông báo khuyến mãi');
   }
   const tcbAmountMatch = bank === 'Techcombank'
-    ? movement.match(/s[ốo]\s*ti[ềe]n\s*gd\s*[:=]\s*([+-])\s*([\d,.]+)(?:\s*(?:VND|đ|d))?(?![\p{L}\p{N}_])/iu)
+    ? (movement.match(/s[ốo]\s*ti[ềe]n\s*gd\s*[:=]\s*([\+\-–−])\s*([\d,.]+)(?:\s*(?:VND|đ|d))?(?![\p{L}\p{N}_])/iu) ??
+        movement.match(/(?:^|[\r\n|])\s*([\+\-–−])\s*VND\s*([\d,.]+)(?![\p{L}\p{N}_])/iu))
     : null;
-  const tcbSign = tcbAmountMatch?.[1] ?? null;
-  const isTcbIncome = tcbSign === '+';
   const credit =
     /\b(?:nhan tien|chuyen tien den|hoan tien|tien vao|bao co|ghi co|credit notification|money received)\b/
       .test(words([title, movement].join(' '))) ||
     /\+\s*[\d,.]+\s*(?:VND|đ|d)(?![\p{L}\p{N}_])/iu.test(movement) ||
-    isTcbIncome;
-  if (credit && !isTcbIncome) return ignored('Bỏ qua giao dịch nhận tiền (income)');
+    tcbAmountMatch?.[1] === '+';
+  if (credit) return ignored('Bỏ qua giao dịch nhận tiền (income)');
 
   let vnd: string | null | undefined;
   if (tcbAmountMatch) {
@@ -308,33 +378,32 @@ export async function handleWebhook(
     : null;
   const withdrawal = kind === 'withdrawal';
   const plx = bank === 'Sacombank' && /PLX/i.test(message);
-  const category = withdrawal || isTcbIncome
+  const category = withdrawal
     ? null
-    : bank === 'MBBank'
+    : bank === 'MBBank' || bank === 'Techcombank'
     ? 'Ăn uống'
     : plx
     ? 'Phương tiện'
     : 'Cá nhân';
-  // Only allow known labels across the storage boundary, never free text or account numbers.
-  const note = withdrawal
+  // Extract the bank memo/merchant for readability while keeping account numbers,
+  // balances and long digit sequences out of storage.
+  const safeLabel = withdrawal
     ? 'Rút tiền ATM'
-    : isTcbIncome
-    ? 'Thu nhập Techcombank'
     : plx
     ? 'PLX'
     : bank
     ? 'Chi tiêu ' + bank
     : 'Giao dịch chi tiêu';
+  const extracted = withdrawal ? null : extractNote(bank, message);
+  const note = extracted || safeLabel;
   try {
     const saved = await save({
       user_id: owner,
       ...(credentialId ? { webhook_credential_id: credentialId } : {}),
       sender_app: bank,
-      raw_message: vnd
-        ? note + ' · ' + vnd + ' VND'
-        : note + ' · Cần kiểm tra số tiền',
+      raw_message: formatRawMessage(bank, message),
       parsed_amount: amount,
-      parsed_type: withdrawal ? 'transfer' : isTcbIncome ? 'income' : 'expense',
+      parsed_type: withdrawal ? 'transfer' : 'expense',
       note,
       status: 'pending',
       metadata: {
@@ -346,12 +415,14 @@ export async function handleWebhook(
       },
     }, category);
     return saved
-      ? respond({ success: true, data: { id: saved.id, status: saved.status } })
-      : respond({
-        success: true,
-        duplicate: true,
-        message: 'Thông báo đã được ghi nhận',
-      });
+      ? (console.log('webhook_saved', { bank, parsed_type: withdrawal ? 'transfer' : 'expense' }),
+        respond({ success: true, data: { id: saved.id, status: saved.status } }))
+      : (console.log('webhook_duplicate', { bank }),
+        respond({
+          success: true,
+          duplicate: true,
+          message: 'Thông báo đã được ghi nhận',
+        }));
   } catch {
     return respond({ error: 'Unable to save notification' }, 503);
   }

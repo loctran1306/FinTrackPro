@@ -28,7 +28,7 @@ async function saveSuggestion(
     : suggestion.sender_app;
   let walletId: string | null = null;
   // A withdrawal needs the user to identify both wallets.
-  if (walletName && suggestion.parsed_type !== 'transfer') {
+  if (walletName && suggestion.parsed_type === 'expense') {
     const { data, error } = await supabase.from('wallets').select('id')
       .eq('user_id', suggestion.user_id).eq('is_active', true)
       .is('deleted_at', null).ilike('display_name', walletName).limit(2);
