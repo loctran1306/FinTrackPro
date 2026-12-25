@@ -1,4 +1,4 @@
-import { database } from '@/models';
+import { accountDatabase, database } from '@/models';
 import Category from '@/models/Category';
 import { syncData } from '@/services/sync/syncDataSupabase';
 import { Q } from '@nozbe/watermelondb';
@@ -31,8 +31,9 @@ export const createCategory = async (data: {
   userId: string;
   limit?: number;
 }) => {
-  await database.write(async () => {
-    await database.get<Category>('categories').create(c => {
+  const db = accountDatabase(data.userId);
+  await db.write(async () => {
+    await db.get<Category>('categories').create(c => {
       c._raw.id = uuidv4();
       c.name = data.name;
       c.icon = data.icon;
@@ -54,7 +55,8 @@ export const updateCategory = async (
     limit: number;
   }>,
 ) => {
-  await database.write(async () => {
+  const db = accountDatabase(category.userId);
+  await db.write(async () => {
     await category.update(c => {
       if (updates.name !== undefined) c.name = updates.name;
       if (updates.icon !== undefined) c.icon = updates.icon;
@@ -69,8 +71,9 @@ export const updateCategory = async (
 export const deleteCategory = async (
   category: Category,
 ): Promise<Category | null> => {
+  const db = accountDatabase(category.userId);
   // Kiểm tra xem có giao dịch nào liên quan không
-  const relatedTransactions = await database.collections
+  const relatedTransactions = await db.collections
     .get('transactions')
     .query(
       Q.where('category_id', category.id),
@@ -83,7 +86,7 @@ export const deleteCategory = async (
     return null;
   }
 
-  const result = await database.write(async () => {
+  const result = await db.write(async () => {
     await category.markAsDeleted();
     return category;
   });

@@ -1,5 +1,6 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { supabase } from '@/lib/supabase';
+import { deviceService } from '@/services/device/device.service';
 import Config from 'react-native-config';
 
 const webClientId = Config.GOOGLE_CLIENT_ID;
@@ -32,10 +33,13 @@ export const signInWithGoogle = async () => {
   }
 };
 
-export const signOut = async () => {
+export const signOut = async (userId: string) => {
   try {
-    await supabase.auth.signOut();
-    await GoogleSignin.signOut();
+    await deviceService.prepareLogout(userId).catch(() => undefined);
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+    // The Supabase session ended even if the provider cannot clear its cache.
+    await GoogleSignin.signOut().catch(() => undefined);
     return { success: true, message: 'Đăng xuất thành công' };
   } catch (error: any) {
     return { success: false, message: error.message };

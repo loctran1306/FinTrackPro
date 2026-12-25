@@ -16,7 +16,6 @@ import {
 import { Provider } from 'react-redux';
 
 import * as Updates from 'expo-updates';
-import { navigationRef } from '@/navigation/navigationRef';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { RootNavigator } from '@navigation/RootNavigator';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
@@ -25,10 +24,13 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Toast from 'react-native-toast-message';
 import { toastConfig } from './components/Toast/ToastConfig';
 import { useWalletsRealtime } from './hooks/useWalletsRealtime';
-import { registerNotificationFirebase } from './lib/firebase';
+import {
+  registerNotificationFirebase,
+  watchFirebaseToken,
+} from './lib/firebase';
 import { checkSessionAndToken } from './lib/supabase';
 import './locales';
-import { deviceService } from './services/device/device.service';
+import { maintainDeviceRegistration } from './services/device/device.service';
 import { scheduleDailyReminder } from './services/notifee/scheduleDailyReminder';
 import { clearSession, setSession } from './store/auth/auth.slice';
 import { setNetworkStatus } from './store/global/global.slice';
@@ -43,6 +45,7 @@ const AppContent = () => {
   const themeMode = useAppSelector(state => state.global.theme);
   const { session } = useAppSelector(state => state.auth);
   const dispatch = useAppDispatch();
+  const connected = useAppSelector(state => state.global.isNetworkConnected);
 
   // OTA
   useEffect(() => {
@@ -58,11 +61,11 @@ const AppContent = () => {
       }
     }
 
-    if (!__DEV__) { // Chỉ chạy khi app là bản Release (ipa)
+    if (!__DEV__) {
+      // Chỉ chạy khi app là bản Release (ipa)
       onFetchUpdateAsync();
     }
   }, []);
-
 
   // Realtime wallets - chạy ở App level để không bị unmount khi navigate (tránh lỗi đăng ký lại)
   useWalletsRealtime(session?.user?.id);
@@ -86,109 +89,71 @@ const AppContent = () => {
   }, []);
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || !session?.user?.id) return;
-    const userId = session.user.id;
-    NetInfo.fetch().then(network => {
-      if (network.isConnected && network.isInternetReachable !== false) {
-        registerNotificationFirebase().catch(console.error);
-        deviceService.updateDeviceToken(userId).catch(console.error);
+    const userId = session?.user.id;
+    if (!userId || !connected) return;
+    const registration = maintainDeviceRegistration(userId);
+    let unsubscribe: (() => void) | undefined;
+    if (Platform.OS === 'android') {
+      let refreshed = false;
+      try {
+        unsubscribe = watchFirebaseToken(token => {
+          refreshed = true;
+          registration.setToken(token);
+        });
+      } catch {
+        console.warn('Push token listener unavailable');
       }
-    }).catch(console.error);
-  }, [session]);
+      registerNotificationFirebase()
+        .then(token => {
+          if (token && !refreshed) registration.setToken(token);
+        })
+        .catch(() => console.warn('Push token registration unavailable'));
+    }
+    return () => {
+      registration.stop();
+      unsubscribe?.();
+    };
+  }, [session, connected]);
 
   useEffect(() => {
-    const handleAppStateChange = async (nextAppState: AppStateStatus) => {
-      if (nextAppState === 'active') {
-        console.log('nextAppState', nextAppState);
-        const { isAuthenticated, session: restoredSession, isOffline } =
-          await checkSessionAndToken();
-
-        if (isOffline) {
-          if (restoredSession) dispatch(setSession(restoredSession));
-          // Offline: giữ nguyên session hiện tại, không logout
-          console.log('📴 App foreground nhưng offline — giữ session');
-          return;
-        }
-
-        if (!isAuthenticated) {
-          console.log('Session hết hạn, yêu cầu đăng nhập lại');
-          dispatch(clearSession());
-          navigationRef.navigate('AuthStack');
-        } else {
-          dispatch(setSession(restoredSession));
-        }
+    // Only login and splash may open a new account. Ignore stale callbacks
+    // after logout and never mount a new user on the previous user's file.
+    let cancelled = false;
+    const refresh = async () => {
+      const before = store.getState().auth.session;
+      if (!before) return;
+      const result = await checkSessionAndToken();
+      if (
+        cancelled ||
+        before !== store.getState().auth.session ||
+        result.isOffline
+      )
+        return;
+      if (result.session?.user.id !== before.user.id) {
+        dispatch(clearSession());
+        return;
       }
+      dispatch(setSession(result.session));
+      const { syncData } = require('@/services/sync/syncDataSupabase');
+      syncData().catch(console.error);
     };
-
-    const subscription = AppState.addEventListener(
+    const appState = AppState.addEventListener(
       'change',
-      handleAppStateChange,
+      (state: AppStateStatus) => {
+        if (state === 'active') refresh().catch(console.error);
+      },
     );
-
-    return () => {
-      subscription.remove();
-    };
-  }, [dispatch]);
-
-  /**
-   * Theo dõi trạng thái mạng
-   * Khi offline → giữ session, cho phép dùng WatermelonDB
-   * Khi online trở lại → refresh session + sync data
-   */
-  useEffect(() => {
-    NetInfo.fetch().then((state: NetInfoState) => {
-      isNetworkConnectedRef.current = state.isConnected ?? false;
-      dispatch(setNetworkStatus({ isConnected: state.isConnected ?? false }));
-    });
-
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
-      const isConnected = state.isConnected ?? false;
+      const isConnected =
+        !!state.isConnected && state.isInternetReachable !== false;
       const wasConnected = isNetworkConnectedRef.current;
-
       isNetworkConnectedRef.current = isConnected;
-
-      if (wasConnected && !isConnected) {
-        // Mất mạng
-        console.log('📴 Mất kết nối mạng — chuyển sang offline mode');
-        dispatch(setNetworkStatus({ isConnected: false }));
-      }
-
-      if (!wasConnected && isConnected) {
-        // Có mạng trở lại → refresh session + sync
-        console.log('🌐 Có mạng trở lại — refresh session + sync');
-        dispatch(setNetworkStatus({ isConnected: true })); // ← Fix: was false
-
-        // Auto refresh session + sync WatermelonDB
-        (async () => {
-          try {
-            const {
-              isAuthenticated,
-              session: newSession,
-              isOffline,
-            } = await checkSessionAndToken();
-
-            if (isOffline) return; // Vẫn chưa có mạng thật sự
-
-            if (isAuthenticated && newSession) {
-              dispatch(setSession(newSession));
-              console.log('✅ Session refreshed, bắt đầu sync...');
-              // Sync dữ liệu offline lên server
-              const { syncData } = require('@/services/sync/syncDataSupabase');
-              syncData().catch(console.error);
-            } else {
-              // Session thật sự hết hạn (refresh token cũng expired)
-              console.log('❌ Session expired, yêu cầu đăng nhập lại');
-              dispatch(clearSession());
-              navigationRef.navigate('AuthStack');
-            }
-          } catch (err) {
-            console.error('Lỗi khi refresh session sau reconnect:', err);
-          }
-        })();
-      }
+      dispatch(setNetworkStatus({ isConnected }));
+      if (!wasConnected && isConnected) refresh().catch(console.error);
     });
-
     return () => {
+      cancelled = true;
+      appState.remove();
       unsubscribe();
     };
   }, [dispatch]);

@@ -1,4 +1,4 @@
-import { database } from '@/models';
+import { accountDatabase, database } from '@/models';
 import Category from '@/models/Category';
 import Installment from '@/models/Installment';
 import InstallmentItem from '@/models/InstallmentItem';
@@ -93,18 +93,19 @@ export const observePendingInstallmentAmountByWallet = (
 
 export const autoBillDueInstallmentItems = async (userId: string) => {
   if (!userId) return;
+  const db = accountDatabase(userId);
   // Pull billed periods (including legacy random transaction IDs) before billing.
   // Do not bill from stale data when sync is unavailable or fails.
   if (!(await syncData())) return;
   const now = Date.now();
-  const installmentCategory = await database.collections
+  const installmentCategory = await db.collections
     .get<Category>('categories')
     .query(Q.where('name', Q.like('%Trả góp%')), Q.where('user_id', userId))
     .fetch();
   const installmentCategoryId = installmentCategory[0]?.id ?? '';
 
-  await database.write(async () => {
-    const dueItems = await database.collections
+  await db.write(async () => {
+    const dueItems = await db.collections
       .get<InstallmentItem>('installment_items')
       .query(Q.where('status', Q.eq('PENDING')), Q.where('due_date', Q.lt(now)))
       .fetch();
@@ -117,7 +118,7 @@ export const autoBillDueInstallmentItems = async (userId: string) => {
     const billedItemIds = new Set<string>();
 
     for (const item of dueItems) {
-      const installment = await database
+      const installment = await db
         .get<Installment>('installments')
         .find(item.installmentId);
       if (
@@ -133,7 +134,7 @@ export const autoBillDueInstallmentItems = async (userId: string) => {
         continue;
       }
 
-      const wallet = await database
+      const wallet = await db
         .get<Wallet>('wallets')
         .find(installment.walletId);
       if (!wallet) continue;
@@ -145,14 +146,14 @@ export const autoBillDueInstallmentItems = async (userId: string) => {
       const transactionId =
         item.transactionId ||
         uuidv5(`fintrackpro:installment-item:${item.id}`, uuidv5.URL);
-      const existingTransactions = await database
+      const existingTransactions = await db
         .get<Transaction>('transactions')
         .query(Q.where('id', transactionId))
         .fetch();
 
       if (existingTransactions.length === 0 && !item.transactionId) {
         recordsToBatch.push(
-          database.get<Transaction>('transactions').prepareCreate(t => {
+          db.get<Transaction>('transactions').prepareCreate(t => {
             t._raw.id = transactionId;
             t.userId = installment.userId;
             t.categoryId = installmentCategoryId;
@@ -189,7 +190,7 @@ export const autoBillDueInstallmentItems = async (userId: string) => {
     }
 
     for (const installment of billedInstallments.values()) {
-      const pendingItems = await database
+      const pendingItems = await db
         .get<InstallmentItem>('installment_items')
         .query(
           Q.where('installment_id', installment.id),
@@ -206,7 +207,7 @@ export const autoBillDueInstallmentItems = async (userId: string) => {
     }
 
     if (recordsToBatch.length > 0) {
-      await database.batch(...recordsToBatch);
+      await db.batch(...recordsToBatch);
     }
   });
 

@@ -20,5 +20,6 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx", "src/types/svg.d.ts"],
-  "exclude": ["**/node_modules", "**/Pods"]
+  // Edge Functions use Deno's runtime types and supabase/functions/deno.json.
+  "exclude": ["**/node_modules", "**/Pods", "supabase/functions"]
 }

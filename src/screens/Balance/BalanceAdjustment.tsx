@@ -11,17 +11,18 @@ import {
   convertToDbAmount,
   formatVND,
 } from '@/helpers/currency.helper';
-import { walletService } from '@/services/wallet/wallet.service';
-import { WalletType } from '@/services/wallet/wallet.type';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { updateWallet } from '@/store/wallet/wallet.slice';
-import { selectWallets } from '@/store/wallet/wallet.selector';
+import Wallet from '@/models/Wallet';
+import {
+  observeWallets,
+  updateWallet as adjustWallet,
+} from '@/services/watermelondb/wmWallet.service';
+import { useAppSelector } from '@/store/hooks';
 import { Theme } from '@/theme';
 import { Box, Text } from '@/theme/components';
 import { RADIUS, SPACING } from '@/theme/constant';
 import { toast } from '@/utils/toast';
 import { useTheme } from '@shopify/restyle';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TouchableOpacity } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { WALLET_TYPES } from '@/constants/wallet.const';
@@ -29,49 +30,45 @@ import { WALLET_TYPES } from '@/constants/wallet.const';
 const BalanceAdjustmentScreen = () => {
   const { t } = useTranslation();
   const { colors } = useTheme<Theme>();
-  const dispatch = useAppDispatch();
-  const { creditWallets, paymentWallets } = useAppSelector(selectWallets);
+  const userId = useAppSelector(state => state.auth.session?.user.id);
+  const [wallets, setWallets] = useState<Wallet[]>([]);
+  useEffect(() => {
+    if (!userId) return;
+    const subscription = observeWallets(userId).subscribe(rows =>
+      setWallets([...rows]),
+    );
+    return () => subscription.unsubscribe();
+  }, [userId]);
+  const creditWallets = wallets.filter(w => w.walletType === 'credit');
+  const paymentWallets = wallets.filter(
+    w => w.walletType === 'cash' || w.walletType === 'bank',
+  );
   const { hiddenCurrency } = useAppSelector(state => state.global);
 
-  const [selectedWallet, setSelectedWallet] = useState<WalletType | null>(null);
+  const [selectedWallet, setSelectedWallet] = useState<Wallet | null>(null);
   const [amountInput, setAmountInput] = useState(0);
 
   const calculatorSheetRef = useRef<AppBottomSheetRef>(null);
 
-  const allWallets = useMemo(
-    () => [...(paymentWallets || []), ...(creditWallets || [])],
-    [paymentWallets, creditWallets],
-  );
-
-
-  const handleWalletPress = (wallet: WalletType) => {
-    const displayBalance = convertFromDbAmount(wallet.current_balance);
+  const handleWalletPress = (wallet: Wallet) => {
+    const displayBalance = Math.round(
+      convertFromDbAmount(wallet.currentBalance),
+    );
     setSelectedWallet(wallet);
     setAmountInput(displayBalance > 0 ? displayBalance : 0);
     calculatorSheetRef.current?.expand();
   };
 
   const handleCalculatorDone = async (result: number) => {
-    if (!selectedWallet) return;
+    if (!selectedWallet || !userId) return;
     try {
+      if (!Number.isSafeInteger(result) || result < 0)
+        throw new Error('Invalid VND');
       const dbAmount = convertToDbAmount(result);
-      const updated = await walletService.updateBalance(
-        selectedWallet.id,
-        dbAmount,
-      );
-      if (updated) {
-        dispatch(
-          updateWallet({
-            ...selectedWallet,
-            current_balance: dbAmount,
-          }),
-        );
-        toast.success(t('finance.update_balance_success'));
-        calculatorSheetRef.current?.close();
-        setSelectedWallet(null);
-      } else {
-        toast.error(t('finance.update_balance_error'));
-      }
+      await adjustWallet(selectedWallet, { currentBalance: dbAmount });
+      toast.success(t('finance.update_balance_success'));
+      calculatorSheetRef.current?.close();
+      setSelectedWallet(null);
     } catch {
       toast.error(t('finance.update_balance_error'));
     }
@@ -83,10 +80,7 @@ const BalanceAdjustmentScreen = () => {
     return 'money-bill';
   };
 
-  const renderWalletList = (
-    title: string,
-    wallets: WalletType[] | undefined,
-  ) => {
+  const renderWalletList = (title: string, wallets: Wallet[] | undefined) => {
     if (!wallets?.length) return null;
     return (
       <Box marginBottom="l">
@@ -127,23 +121,23 @@ const BalanceAdjustmentScreen = () => {
                     style={{ backgroundColor: colors.highlight }}
                   >
                     <AppIcon
-                      name={getWalletIcon(wallet.wallet_type)}
+                      name={getWalletIcon(wallet.walletType)}
                       size={24}
                       color={colors.primary}
                     />
                   </Box>
                   <Box>
-                    <Text variant="subheader">{wallet.display_name}</Text>
+                    <Text variant="subheader">{wallet.displayName}</Text>
                     <Text variant="caption" color="secondaryText">
                       {WALLET_TYPES[
-                        wallet.wallet_type as keyof typeof WALLET_TYPES
-                      ] || wallet.wallet_type}
+                        wallet.walletType as keyof typeof WALLET_TYPES
+                      ] || wallet.walletType}
                     </Text>
                   </Box>
                 </Box>
                 <Box alignItems="flex-end">
                   <Text variant="subheader">
-                    {formatVND(wallet.current_balance, hiddenCurrency)}
+                    {formatVND(wallet.currentBalance, hiddenCurrency)}
                   </Text>
                   <Text variant="caption" color="primary">
                     {t('common.tap_to_edit')}
@@ -170,7 +164,7 @@ const BalanceAdjustmentScreen = () => {
         {renderWalletList(t('finance.payment_wallet'), paymentWallets)}
         {renderWalletList(t('finance.credit_wallet'), creditWallets)}
 
-        {allWallets.length === 0 && (
+        {creditWallets.length + paymentWallets.length === 0 && (
           <Box padding="xl" alignItems="center" justifyContent="center">
             <AppIcon name="wallet" size={48} color={colors.secondaryText} />
             <Text
@@ -199,7 +193,7 @@ const BalanceAdjustmentScreen = () => {
               <Text variant="caption" color="secondaryText">
                 {t('finance.new_balance_for')}
               </Text>
-              <Text variant="subheader">{selectedWallet.display_name}</Text>
+              <Text variant="subheader">{selectedWallet.displayName}</Text>
             </Box>
           )}
           <CalculatorKeyboard

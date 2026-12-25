@@ -11,7 +11,7 @@ import CalculatorKeyboard from '@/components/keyboard/CalculatorKeyboard';
 import DateTimePicker from '@/components/picker/DateTimePicker';
 import { formatVND } from '@/helpers/currency.helper';
 import { formatTime } from '@/helpers/time.helper';
-import { database } from '@/models';
+import { accountDatabase } from '@/models';
 import Installment from '@/models/Installment';
 import InstallmentItem from '@/models/InstallmentItem';
 import Wallet from '@/models/Wallet';
@@ -143,6 +143,7 @@ const InstallmentAdd = ({
           await createTransaction(payloadFeeTransaction);
         }
 
+        const database = accountDatabase(userId);
         await database.write(async () => {
           const installment = await database
             .get<Installment>('installments')

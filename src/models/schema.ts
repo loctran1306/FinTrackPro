@@ -1,12 +1,13 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 2,
+  version: 3,
   tables: [
     tableSchema({
       name: 'transactions',
       columns: [
         { name: 'amount', type: 'number' },
+        { name: 'adjustment_target_vnd', type: 'number', isOptional: true },
         { name: 'category_id', type: 'string', isIndexed: true },
         { name: 'user_id', type: 'string', isIndexed: true },
         { name: 'type', type: 'string' }, // income/expense/transfer

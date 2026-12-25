@@ -3,9 +3,9 @@ import { createClient } from 'supabase';
 // Sử dụng trực tiếp npm specifier để tránh lỗi không tìm thấy module local
 import { JWT } from 'google-auth';
 
-serve(async _req => {
+serve(async (_req) => {
   try {
-    // 1. Lấy Config từ Secrets (Đảm bảo Lộc đã set FIREBASE_CONFIG trong Supabase Dashboard)
+    // 1. Lấy Config từ Secrets (Đảm bảo đã đặt FIREBASE_CONFIG trong Supabase Dashboard)
     const firebaseConfig = JSON.parse(Deno.env.get('FIREBASE_CONFIG') || '{}');
 
     if (!firebaseConfig.client_email || !firebaseConfig.private_key) {
@@ -28,19 +28,18 @@ serve(async _req => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
-    // 4. Truy vấn bảng 'devices' mà Lộc đã thiết lập để gửi cho đa thiết bị
+    // 4. Truy vấn bảng 'devices' để gửi cho đa thiết bị
     const { data: devices, error: dbError } = await supabase
-      .from('devices')
-      .select('fcm_token')
-      .not('fcm_token', 'is', null);
+      .rpc('active_reminder_devices');
 
     if (dbError) throw dbError;
-    if (!devices || devices.length === 0)
+    if (!devices || devices.length === 0) {
       return new Response('No tokens found', { status: 200 });
+    }
 
     // 5. Gửi thông báo chuẩn V1 API
     const PROJECT_ID = firebaseConfig.project_id;
-    const sendPromises = devices.map(device =>
+    const sendPromises = devices.map((device: { fcm_token: string }) =>
       fetch(
         `https://fcm.googleapis.com/v1/projects/${PROJECT_ID}/messages:send`,
         {
@@ -54,7 +53,7 @@ serve(async _req => {
               token: device.fcm_token,
               notification: {
                 title: 'FinTrackPro 📝',
-                body: 'Đã 9h tối, Lộc ơi vào nhập chi tiêu thôi!',
+                body: 'Đã 9h tối, bạn nhớ ghi lại chi tiêu hôm nay nhé!',
               },
               android: {
                 priority: 'high', // Ưu tiên cao nhất
@@ -70,7 +69,7 @@ serve(async _req => {
             },
           }),
         },
-      ),
+      )
     );
 
     const results = await Promise.all(sendPromises);
@@ -82,9 +81,9 @@ serve(async _req => {
         headers: { 'Content-Type': 'application/json' },
       },
     );
-  } catch (err: any) {
-    console.error('Lỗi gửi thông báo:', err.message);
-    return new Response(JSON.stringify({ error: err.message }), {
+  } catch {
+    console.error('Daily reminder delivery failed');
+    return new Response(JSON.stringify({ error: 'Reminder unavailable' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     });

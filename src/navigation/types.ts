@@ -40,6 +40,8 @@ export type RootStackParamList = {
   TransferDetail: { transactionId: string };
   CreditPayment: { walletId: string };
   DeletedRecently: undefined;
+  Reconciliation: undefined;
+  LoginDevices: undefined;
   Installments: undefined;
   InstallmentAdd: undefined;
 };

@@ -88,10 +88,10 @@ export const ProfileScreen = () => {
   };
 
   const handleLogout = async () => {
-    const { success, message } = await signOut();
+    if (!session?.user.id) return;
+    const { success, message } = await signOut(session.user.id);
     if (success) {
       toast.success(message);
-      navigation.replace('AuthStack');
       dispatch(clearSession());
     } else {
       toast.error(message);
@@ -283,6 +283,16 @@ export const ProfileScreen = () => {
                 thumbColor={colors.white}
               />
             }
+          />
+          <SettingCard
+            icon="arrows-rotate"
+            title={t('reconciliation.title')}
+            onPress={() => navigation.navigate('Reconciliation')}
+          />
+          <SettingCard
+            icon="mobile-screen"
+            title={t('devices.title')}
+            onPress={() => navigation.navigate('LoginDevices')}
           />
           <SettingCard
             icon="lock"

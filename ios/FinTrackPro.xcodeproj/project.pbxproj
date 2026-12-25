@@ -26,6 +26,8 @@
 		D76EDC0C2E374035A2B04340 /* LexendDeca-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C4E6082C88D74A5AA5880320 /* LexendDeca-Bold.ttf */; };
 		D9C28A0DD258430689F1B00A /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 77CBDCBA18B745958F053957 /* OFL.txt */; };
 		F83412CFDCB942EC97560D5E /* LexendDeca-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F72B9C856239406C9726D706 /* LexendDeca-Regular.ttf */; };
+		FA1100000000000000000001 /* FinTrackFoundationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1100000000000000000002 /* FinTrackFoundationModels.swift */; };
+		FA1100000000000000000003 /* FinTrackFoundationModels.m in Sources */ = {isa = PBXBuildFile; fileRef = FA1100000000000000000004 /* FinTrackFoundationModels.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -53,6 +55,8 @@
 		D8A0F0A207658E6FF214B1D9 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-FinTrackPro/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F72B9C856239406C9726D706 /* LexendDeca-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "LexendDeca-Regular.ttf"; path = "../assets/fonts/static/LexendDeca-Regular.ttf"; sourceTree = "<group>"; };
+		FA1100000000000000000002 /* FinTrackFoundationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinTrackPro/AI/FinTrackFoundationModels.swift; sourceTree = "<group>"; };
+		FA1100000000000000000004 /* FinTrackFoundationModels.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = FinTrackPro/AI/FinTrackFoundationModels.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -72,6 +76,8 @@
 			children = (
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
+				FA1100000000000000000004 /* FinTrackFoundationModels.m */,
+				FA1100000000000000000002 /* FinTrackFoundationModels.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -364,6 +370,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
+				FA1100000000000000000003 /* FinTrackFoundationModels.m in Sources */,
+				FA1100000000000000000001 /* FinTrackFoundationModels.swift in Sources */,
 				95F2C44C93D47D5E10D35B00 /* ExpoModulesProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

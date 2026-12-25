@@ -6,9 +6,12 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
+import { useAppSelector } from '@/store/hooks';
 
 // Import Type và Navigator con
 import { navigationRef } from '@/navigation/navigationRef';
+import ReconciliationScreen from '@/screens/Profile/Reconciliation';
+import LoginDevicesScreen from '@/screens/Profile/LoginDevices';
 import LoginScreen from '@/screens/Auth/Login';
 import BalanceAdjustmentScreen from '@/screens/Balance/BalanceAdjustment';
 import CategoryDetailScreen from '@/screens/Category/CategoryDetail';
@@ -35,6 +38,7 @@ type RootNavigatorProps = {
 };
 
 export const RootNavigator = ({ isDarkMode = false }: RootNavigatorProps) => {
+  const { initializing, session } = useAppSelector(state => state.auth);
   const navTheme = isDarkMode ? DarkTheme : DefaultTheme;
   const { colors } = useTheme<Theme>();
 
@@ -47,39 +51,63 @@ export const RootNavigator = ({ isDarkMode = false }: RootNavigatorProps) => {
       ref={navigationRef}
     >
       <Stack.Navigator
-        initialRouteName="Splash"
+        key={initializing ? 'splash' : session?.user.id ?? 'auth'}
         screenOptions={{
           headerShown: false,
           animation: 'slide_from_right',
           animationDuration: 0,
         }}
       >
-        <Stack.Screen name="Splash" component={SplashScreen} />
-        {/* Luồng đăng nhập */}
-        <Stack.Screen name="AuthStack" component={LoginScreen} />
-        {/* Khi đã đăng nhập, hiện thanh Tab */}
-        <Stack.Screen name="MainTab" component={MainTabNavigator} />
+        {initializing ? (
+          <Stack.Screen name="Splash" component={SplashScreen} />
+        ) : !session ? (
+          <Stack.Screen name="AuthStack" component={LoginScreen} />
+        ) : (
+          <Stack.Group>
+            <Stack.Screen name="MainTab" component={MainTabNavigator} />
 
-        {/* Các màn hình phụ không nằm trong Tab (ví dụ: Chi tiết giao dịch) */}
-        <Stack.Screen name="TransactionForm" component={TransactionForm} />
-        <Stack.Screen name="AddWallet" component={AddWalletScreen} />
-        <Stack.Screen name="WalletTransfer" component={WalletTransferScreen} />
-        <Stack.Screen
-          name="BalanceAdjustment"
-          component={BalanceAdjustmentScreen}
-        />
-        <Stack.Screen
-          name="HistoryTransaction"
-          component={HistoryTransactionScreen}
-        />
-        <Stack.Screen name="CategoryDetail" component={CategoryDetailScreen} />
-        <Stack.Screen name="CategoryForm" component={CategoryFormScreen} />
-        <Stack.Screen name="WalletDetail" component={WalletDetailScreen} />
-        <Stack.Screen name="WalletForm" component={WalletFormScreen} />
-        <Stack.Screen name="CreditPayment" component={CreditPaymentScreen} />
-        <Stack.Screen name="DeletedRecently" component={DeletedRecentlyScreen} />
-        <Stack.Screen name="Installments" component={InstallmentsScreen} />
-        <Stack.Screen name="InstallmentAdd" component={InstallmentAddScreen} />
+            {/* Các màn hình phụ không nằm trong Tab (ví dụ: Chi tiết giao dịch) */}
+            <Stack.Screen name="TransactionForm" component={TransactionForm} />
+            <Stack.Screen name="AddWallet" component={AddWalletScreen} />
+            <Stack.Screen
+              name="WalletTransfer"
+              component={WalletTransferScreen}
+            />
+            <Stack.Screen
+              name="BalanceAdjustment"
+              component={BalanceAdjustmentScreen}
+            />
+            <Stack.Screen
+              name="HistoryTransaction"
+              component={HistoryTransactionScreen}
+            />
+            <Stack.Screen
+              name="CategoryDetail"
+              component={CategoryDetailScreen}
+            />
+            <Stack.Screen name="CategoryForm" component={CategoryFormScreen} />
+            <Stack.Screen name="WalletDetail" component={WalletDetailScreen} />
+            <Stack.Screen name="WalletForm" component={WalletFormScreen} />
+            <Stack.Screen
+              name="CreditPayment"
+              component={CreditPaymentScreen}
+            />
+            <Stack.Screen
+              name="Reconciliation"
+              component={ReconciliationScreen}
+            />
+            <Stack.Screen name="LoginDevices" component={LoginDevicesScreen} />
+            <Stack.Screen
+              name="DeletedRecently"
+              component={DeletedRecentlyScreen}
+            />
+            <Stack.Screen name="Installments" component={InstallmentsScreen} />
+            <Stack.Screen
+              name="InstallmentAdd"
+              component={InstallmentAddScreen}
+            />
+          </Stack.Group>
+        )}
       </Stack.Navigator>
     </NavigationContainer>
   );

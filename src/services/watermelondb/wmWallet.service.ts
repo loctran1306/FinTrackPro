@@ -1,7 +1,9 @@
-import { database } from '@/models';
+import { accountDatabase, database } from '@/models';
 import Installment from '@/models/Installment';
 import InstallmentItem from '@/models/InstallmentItem';
 import Wallet from '@/models/Wallet';
+import Transaction from '@/models/Transaction';
+import i18n from '@/locales';
 import { syncData } from '@/services/sync/syncDataSupabase';
 import { Observable, combineLatest, map } from 'rxjs';
 import { Q } from '@nozbe/watermelondb';
@@ -108,8 +110,9 @@ export const createWallet = async (data: {
   userId: string;
   creditLimit?: number;
 }) => {
-  const newWallet = await database.write(async () => {
-    const wallet = await database.get<Wallet>('wallets').create(w => {
+  const db = accountDatabase(data.userId);
+  const newWallet = await db.write(async () => {
+    const wallet = await db.get<Wallet>('wallets').create(w => {
       w._raw.id = uuidv4();
       w.displayName = data.displayName;
       w.walletType = data.walletType;
@@ -130,38 +133,67 @@ export const updateWallet = async (
   wallet: Wallet,
   updates: Partial<Wallet>,
 ) => {
-  await database.write(async () => {
-    await wallet.update(w => {
+  const db = accountDatabase(wallet.userId);
+  if (wallet.database !== db) throw new Error('Wallet owner changed');
+  await db.write(async () => {
+    const target = updates.currentBalance ?? wallet.currentBalance;
+    const targetVnd = Math.round(target * 1000);
+    if (
+      !Number.isSafeInteger(targetVnd) ||
+      Math.abs(targetVnd / 1000 - target) > 1e-8
+    ) {
+      throw new Error('Invalid balance');
+    }
+    const delta = targetVnd - Math.round(wallet.currentBalance * 1000);
+    if (!Number.isSafeInteger(delta)) throw new Error('Invalid balance change');
+    const adjustment = delta
+      ? db.get<Transaction>('transactions').prepareCreate(tx => {
+          tx._raw.id = uuidv4();
+          tx.userId = wallet.userId;
+          tx.walletId = wallet.id;
+          tx.categoryId = '';
+          tx.adjustmentTargetVnd = targetVnd;
+          tx.amount = Math.abs(delta) / 1000;
+          // A credit balance represents debt, so a higher balance is an expense.
+          const isExpense =
+            wallet.walletType === 'credit' ? delta > 0 : delta < 0;
+          tx.type = isExpense ? 'expense' : 'income';
+          tx.note = i18n.t('finance.balance_adjustment', {
+            name: updates.displayName ?? wallet.displayName,
+          });
+          tx.date = Date.now();
+        })
+      : null;
+    const edit = wallet.prepareUpdate(w => {
       if (updates.displayName !== undefined)
         w.displayName = updates.displayName;
       if (updates.isActive !== undefined) w.isActive = updates.isActive;
-      if (updates.currentBalance !== undefined)
-        w.currentBalance = updates.currentBalance;
+      if (delta) w.currentBalance = targetVnd / 1000;
     });
+    await db.batch(edit, adjustment);
   });
   syncData().catch(console.error);
 };
 
 // XÓA VÍ (Soft Delete)
 export const deleteWallet = async (wallet: Wallet): Promise<Wallet | null> => {
-  // Kiểm tra xem có giao dịch nào liên quan không
-  const relatedTransactions = await database.collections
-    .get('transactions')
-    .query(
-      Q.or(Q.where('wallet_id', wallet.id), Q.where('to_wallet_id', wallet.id)),
-      Q.where('user_id', wallet.userId),
-      Q.where('deleted_at', null),
-    )
-    .fetchCount();
-
-  if (relatedTransactions > 0) {
-    return null;
-  }
-  const result = await database.write(async () => {
+  const db = accountDatabase(wallet.userId);
+  if (wallet.database !== db) throw new Error('Wallet owner changed');
+  const result = await db.write(async () => {
+    // Serialize the check with local transaction writes and remote pulls.
+    const count = await db
+      .get<Transaction>('transactions')
+      .query(
+        Q.or(Q.where('wallet_id', wallet.id), Q.where('to_wallet_id', wallet.id)),
+        Q.where('user_id', wallet.userId),
+        Q.where('deleted_at', null),
+      )
+      .fetchCount();
+    if (count > 0) return null;
     await wallet.markAsDeleted();
     return wallet;
   });
-  syncData().catch(console.error);
+  if (result) syncData().catch(console.error);
   return result;
 };
 
@@ -170,6 +202,7 @@ export const deleteWallet = async (wallet: Wallet): Promise<Wallet | null> => {
 // ============================================================
 
 export const createTransfer = async (data: transferPayload) => {
+  const db = accountDatabase(data.userId);
   // 1. Kiểm tra logic cơ bản
   if (data.fromWalletId === data.toWalletId) {
     throw new Error('Ví gửi và ví nhận không được trùng nhau.');
@@ -179,10 +212,8 @@ export const createTransfer = async (data: transferPayload) => {
   }
 
   // 2. Lấy thông tin ví
-  const fromWallet = await database
-    .get<Wallet>('wallets')
-    .find(data.fromWalletId);
-  const toWallet = await database.get<Wallet>('wallets').find(data.toWalletId);
+  const fromWallet = await db.get<Wallet>('wallets').find(data.fromWalletId);
+  const toWallet = await db.get<Wallet>('wallets').find(data.toWalletId);
 
   // 3. Kiểm tra tồn tại
   if (!fromWallet) throw new Error('Không tìm thấy ví gửi.');

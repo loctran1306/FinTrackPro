@@ -1,4 +1,5 @@
 import {
+  addColumns,
   createTable,
   schemaMigrations,
 } from '@nozbe/watermelondb/Schema/migrations';
@@ -40,6 +41,17 @@ export default schemaMigrations({
             { name: 'status', type: 'string' },
             { name: 'created_at', type: 'number' },
             { name: 'updated_at', type: 'number' },
+          ],
+        }),
+      ],
+    },
+    {
+      toVersion: 3,
+      steps: [
+        addColumns({
+          table: 'transactions',
+          columns: [
+            { name: 'adjustment_target_vnd', type: 'number', isOptional: true },
           ],
         }),
       ],

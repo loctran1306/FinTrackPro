@@ -1,4 +1,4 @@
-import { approveInbox, InboxItem } from '@/services/inbox/inbox.service';
+import { approveInbox, InboxError, InboxItem } from '@/services/inbox/inbox.service';
 import AppButton from '@/components/button/AppButton';
 import AppBottomSheet, {
   AppBottomSheetRef,
@@ -157,16 +157,15 @@ const TransactionFormEnhanced = ({
       );
     } else {
       if (wallets.length > 0) {
-        const defaultWallet =
-          wallets.find(w => w.id === inboxItem?.suggested_wallet_id) ||
-          wallets.find(w => w.walletType === 'cash') ||
-          wallets[0];
+        const defaultWallet = inboxItem
+          ? wallets.find(w => w.id === inboxItem.suggested_wallet_id) ?? null
+          : wallets.find(w => w.walletType === 'cash') || wallets[0];
         setSelectedWallet(current => current ?? defaultWallet);
       }
       if (categories.length > 0) {
-        const defaultCategory =
-          categories.find(c => c.id === inboxItem?.suggested_category_id) ||
-          categories.find(c => c.name === 'Ăn uống' || c.name === 'Eating');
+        const defaultCategory = inboxItem
+          ? categories.find(c => c.id === inboxItem.suggested_category_id)
+          : categories.find(c => c.name === 'Ăn uống' || c.name === 'Eating');
         if (defaultCategory)
           setSelectedCategory(current => current ?? defaultCategory);
       }
@@ -177,8 +176,7 @@ const TransactionFormEnhanced = ({
     isEdit,
     transaction,
     initialDraft,
-    inboxItem?.suggested_wallet_id,
-    inboxItem?.suggested_category_id,
+    inboxItem,
   ]);
 
   const handleCalculatorDone = (result: number) => {
@@ -238,8 +236,17 @@ const TransactionFormEnhanced = ({
           toast.error(t('finance.edit_transaction_error'));
         }
       } else {
+        const held =
+          isCreditExpense && heldAmount > 0 && selectedHeldWallet
+            ? {
+                amount: heldAmount,
+                walletId: selectedHeldWallet.id,
+                note: `${t('finance.held_amount')}: ${note || selectedCategory?.name || ''}`.trim(),
+              }
+            : undefined;
         if (inboxItem) {
-          await approveInbox(inboxItem, {
+          const synced = await approveInbox(inboxItem, {
+            held,
             amount,
             type,
             note,
@@ -247,6 +254,12 @@ const TransactionFormEnhanced = ({
             walletId: selectedWallet.id,
             categoryId: type === 'expense' ? selectedCategory?.id : undefined,
           });
+          if (!synced) {
+            setLoading(false);
+            toast.warning(t('inbox.sync_pending'));
+            onSaved();
+            return;
+          }
         } else {
           const newTransaction = await createTransaction({
             ...data,
@@ -259,23 +272,16 @@ const TransactionFormEnhanced = ({
           }
         }
 
-        // Tự tạo giao dịch transfer tiền giữ hộ
-        if (
-          !isEdit &&
-          isCreditExpense &&
-          heldAmount > 0 &&
-          selectedHeldWallet
-        ) {
+        // Inbox approvals already include this transfer in the database transaction.
+        if (!inboxItem && held) {
           try {
             await createTransaction({
-              amount: heldAmount,
-              note: `${t('finance.held_amount')}: ${
-                note || selectedCategory?.name || ''
-              }`.trim(),
+              amount: held.amount,
+              note: held.note,
               date: date.getTime(),
               type: 'transfer',
               walletId: selectedWallet.id,
-              toWalletId: selectedHeldWallet.id,
+              toWalletId: held.walletId,
               categoryId: selectedCategory?.id ?? '',
               userId: session.user.id,
             });
@@ -287,7 +293,12 @@ const TransactionFormEnhanced = ({
 
       setIsComplete(true);
     } catch (error) {
-      console.log('error', error);
+      if (inboxItem) {
+        setLoading(false);
+        toast.error(error instanceof InboxError ? error.message : t('inbox.approval_error'));
+        if (error instanceof InboxError && error.changed) onSaved();
+        return;
+      }
       toast.error(
         isEdit
           ? t('finance.edit_transaction_error')

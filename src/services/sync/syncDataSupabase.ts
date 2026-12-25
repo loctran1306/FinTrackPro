@@ -1,135 +1,167 @@
+import { Q, type Database } from '@nozbe/watermelondb';
+import type Transaction from '@/models/Transaction';
+import { toast } from '@/utils/toast';
+import i18n from '@/locales';
 import { synchronize } from '@nozbe/watermelondb/sync';
-import { database } from '@/models';
+import { accountDatabase } from '@/models';
 import { supabase } from '@/lib/supabase';
-import { Q } from '@nozbe/watermelondb';
 import NetInfo from '@react-native-community/netinfo';
 import {
   formatPayloadForSupabase,
   formatPullDataFromSupabase,
 } from '../watermelondb/helper/wmTime.helper';
-
 import { store } from '@/store/store';
 
-// ── Sync lock: WatermelonDB không cho phép 2 synchronize() chạy cùng lúc ──
-let syncPromise: Promise<boolean> | null = null;
-let pendingSync = false;
+type Job = { pending: boolean; promise: Promise<boolean> };
+const jobs = new WeakMap<Database, Job>();
+
+// Watermelon applies remote deletions before collecting local writes. During
+// the initial import only, protect explicit restores of pre-migration trash.
+async function reconcileLegacyDeletes(
+  db: Database,
+  userId: string,
+  deleted: string[],
+) {
+  const removed = new Set(deleted);
+  const pending = await db
+    .get<Transaction>('transactions')
+    .query(
+      Q.where('_status', 'updated'),
+      Q.where('user_id', userId),
+      Q.where('deleted_at', null),
+    )
+    .fetch();
+  const ids = pending
+    .filter(
+      tx =>
+        removed.has(tx.id) &&
+        tx._raw._changed.split(',').includes('deleted_at'),
+    )
+    .map(tx => tx.id);
+  if (!ids.length) return deleted;
+  const { data, error } = await supabase.rpc('legacy_restore_candidates', {
+    p_expected_user: userId,
+    p_ids: ids,
+  });
+  if (error || !Array.isArray(data))
+    throw error ?? new Error('Restore reconciliation failed');
+  const confirmed = new Set(data);
+  return deleted.filter(id => !confirmed.has(id));
+}
 
 export function syncData(): Promise<boolean> {
-  if (syncPromise) {
-    pendingSync = true;
-    return syncPromise;
+  const userId = store.getState().auth.session?.user.id;
+  if (!userId) return Promise.resolve(false);
+  let db: Database;
+  try {
+    db = accountDatabase(userId);
+  } catch {
+    return Promise.resolve(false);
   }
-  syncPromise = (async () => {
-    try {
-      let succeeded: boolean;
-      do {
-        pendingSync = false;
-        succeeded = await performSync();
-      } while (succeeded && pendingSync);
-      return succeeded;
-    } finally {
-      syncPromise = null;
-    }
-  })();
-  return syncPromise;
+  const active = jobs.get(db);
+  if (active) {
+    active.pending = true;
+    return active.promise;
+  }
+  const job: Job = { pending: false, promise: Promise.resolve(false) };
+  jobs.set(db, job);
+  job.promise = run(db, userId, job);
+  return job.promise;
 }
 
-async function performSync(): Promise<boolean> {
-  // Check flag cho phép sync (dùng cho testing/debug)
-  const { isSyncEnabled } = store.getState().global;
-  if (!isSyncEnabled) {
-    console.log('🛑 Sync is disabled by user/test flag');
-    pendingSync = true;
-    return false;
-  }
-
+async function run(db: Database, userId: string, job: Job) {
+  const current = () =>
+    store.getState().auth.session?.user.id === userId &&
+    store.getState().global.isSyncEnabled &&
+    accountDatabase(userId) === db;
+  let retries = 0;
+  let warnedAdjustment = false;
   try {
-    const netState = await NetInfo.fetch();
-    if (!netState.isConnected) {
-      pendingSync = true;
-      return false;
-    }
-    await synchronize({
-      database,
-      pullChanges: async ({ lastPulledAt }) => {
-        const { data, error } = await supabase.rpc('pull_data', {
-          last_pulled_at: lastPulledAt || 0,
+    do {
+      job.pending = false;
+      if (!current()) return false;
+      const network = await NetInfo.fetch();
+      if (!network.isConnected || network.isInternetReachable === false)
+        return false;
+      try {
+        await synchronize({
+          database: db,
+          pullChanges: async ({ lastPulledAt }) => {
+            if (!current()) throw new Error('Session changed');
+            const { data, error } = await supabase.rpc('pull_mobile_data', {
+              p_expected_user: userId,
+              last_pulled_at: lastPulledAt ?? 0,
+            });
+            if (error) throw error;
+            if (!current()) throw new Error('Session changed');
+            // The notice travels with the same cursor as the corrected row.
+            // Show it before Watermelon advances the cursor, even on retry.
+            const notices: string[] = data.conflicts ?? [];
+            if (notices.some(kind => kind !== 'adjustment')) {
+              toast.warning(i18n.t('reconciliation.warning'));
+            } else if (!warnedAdjustment && notices.includes('adjustment')) {
+              toast.warning(i18n.t('finance.adjustment_conflict'));
+            }
+            warnedAdjustment = false;
+            const changes = formatPullDataFromSupabase(data.changes);
+            if (!lastPulledAt && changes.transactions?.deleted?.length) {
+              changes.transactions.deleted = await reconcileLegacyDeletes(
+                db,
+                userId,
+                changes.transactions.deleted,
+              );
+              if (!current()) throw new Error('Session changed');
+            }
+            return {
+              changes,
+              timestamp: data.timestamp,
+            };
+          },
+          pushChanges: async ({ changes, lastPulledAt }) => {
+            if (!current()) throw new Error('Session changed');
+            const payload = formatPayloadForSupabase(changes);
+            const adjusting = payload.transactions?.created?.some(
+              (row: { adjustment_target_vnd?: number }) =>
+                row.adjustment_target_vnd != null,
+            );
+            const { data, error } = await supabase.rpc(
+              adjusting ? 'push_mobile_adjustments' : 'push_mobile_data',
+              {
+                p_expected_user: userId,
+                last_pulled_at: lastPulledAt,
+                changes: payload,
+              },
+            );
+            if (error) throw error;
+            if (adjusting && data === true && current()) {
+              warnedAdjustment = true;
+              toast.warning(i18n.t('finance.adjustment_conflict'));
+            }
+            // Pull authoritative ledger balances even without Realtime.
+            job.pending = true;
+          },
+          migrationsEnabledAtVersion: 1,
+          sendCreatedAsUpdated: true,
         });
-
-        if (error) throw error;
-        const formattedChanges = formatPullDataFromSupabase(data.changes);
-        console.log('Đồng bộ thành công', formattedChanges);
-        return { changes: formattedChanges, timestamp: data.timestamp };
-      },
-      pushChanges: async ({ changes }) => {
-        const rawChanges = changes as any;
-
-        const safeSecond = formatPayloadForSupabase(rawChanges);
-        const { error: err } = await supabase.rpc('push_data', {
-          changes: safeSecond,
-        });
-        if (err) throw err;
-        console.log('Đẩy dữ liệu thành công', safeSecond);
-      },
-      migrationsEnabledAtVersion: 1,
-      sendCreatedAsUpdated: true,
-    });
-    return true;
-  } catch (error: any) {
-    // Phân biệt lỗi network thật sự trong quá trình sync
-    const isNetworkError =
-      error?.message?.includes('Network') ||
-      error?.message?.includes('fetch') ||
-      error?.message?.includes('network');
-
-    if (isNetworkError) {
-      console.log(
-        '📡 Sync tạm dừng: Lỗi kết nối mạng (Network request failed)',
-      );
-      pendingSync = true;
-    } else {
-      console.error('❌ Lỗi đồng bộ hệ thống:', error);
-    }
-    return false;
-  }
-}
-
-/**
- * Xoá toàn bộ dữ liệu local (transactions, wallets, categories),
- * reset sync metadata, rồi pull dữ liệu mới từ Supabase.
- */
-export async function clearAndPullData() {
-  try {
-    console.log('Bắt đầu xoá toàn bộ dữ liệu local...');
-
-    // Xoá tất cả records trong từng bảng
-    await database.write(async () => {
-      const tableNames = ['transactions', 'wallets', 'categories'] as const;
-
-      for (const tableName of tableNames) {
-        const allRecords = await database
-          .get(tableName)
-          .query(Q.where('id', Q.notEq('')))
-          .fetch();
-        console.log(`Xoá ${allRecords.length} records từ bảng ${tableName}`);
-        for (const record of allRecords) {
-          await record.destroyPermanently();
-        }
+        retries = 0;
+      } catch (error) {
+        if ((error as { code?: string })?.code !== '40001' || retries++ >= 2)
+          throw error;
+        job.pending = true;
       }
-    });
-
-    console.log('Đã xoá xong dữ liệu local!');
-
-    // Reset sync metadata (lastPulledAt) để pull lại toàn bộ
-    await database.adapter.unsafeResetDatabase();
-    console.log('Đã reset sync metadata!');
-
-    // Pull dữ liệu mới từ Supabase
-    console.log('Bắt đầu pull dữ liệu mới...');
-    await syncData();
-    console.log('Đã pull xong dữ liệu mới!');
+    } while (job.pending);
+    return current();
   } catch (error) {
-    console.error('Lỗi clearAndPullData:', error);
-    throw error;
+    const { code, message } = (error ?? {}) as {
+      code?: unknown;
+      message?: unknown;
+    };
+    console.warn('Sync failed', {
+      code: typeof code === 'string' ? code : undefined,
+      message: typeof message === 'string' ? message : undefined,
+    });
+    return false;
+  } finally {
+    jobs.delete(db);
   }
 }

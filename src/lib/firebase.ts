@@ -5,10 +5,10 @@ import {
 } from '@react-native-firebase/messaging';
 import {
   getMessaging,
+  onTokenRefresh,
   registerDeviceForRemoteMessages,
   requestPermission,
 } from '@react-native-firebase/messaging';
-import { getModel, getUniqueId } from 'react-native-device-info';
 
 export const registerNotificationFirebase = async () => {
   const app = getApp();
@@ -35,11 +35,5 @@ export const registerNotificationFirebase = async () => {
   return null;
 };
 
-export const inforDeviceFirebase = async () => {
-  const app = getApp();
-  const messaging = getMessaging(app);
-  const fcmToken = await getToken(messaging);
-  const uniqueId = await getUniqueId();
-  const deviceName = getModel();
-  return { fcmToken, uniqueId, deviceName };
-};
+export const watchFirebaseToken = (onToken: (token: string) => void) =>
+  onTokenRefresh(getMessaging(getApp()), onToken);

@@ -16,6 +16,8 @@ export default class Transaction extends Model {
   @field('wallet_id') walletId!: string;
   @field('to_wallet_id') toWalletId?: string | null; // Dùng cho transfer
 
+  // Only a newly created adjustment carries an absolute target during push.
+  @field('adjustment_target_vnd') adjustmentTargetVnd?: number | null;
   @field('amount') amount!: number;
   @field('type') type!: string; // 'income', 'expense', 'transfer'
   @field('note') note!: string;

@@ -42,9 +42,19 @@ export const formatPayloadForSupabase = (changes: any) => {
     ['created', 'updated'].forEach(action => {
       if (tableChanges[action]) {
         tableChanges[action] = tableChanges[action].map((record: any) => {
-          // Lặp qua các trường thời gian, nếu có và là số thì convert sang ISO String
+          // Server owns lifecycle timestamps. Watermelon maps missing dates to 0,
+          // which is not a PostgreSQL timestamp.
+          if (
+            action !== 'created' ||
+            record.adjustment_target_vnd == null ||
+            record.deleted_at != null
+          ) {
+            delete record.adjustment_target_vnd;
+          }
+          delete record.created_at;
+          delete record.updated_at;
           timeFields.forEach(field => {
-            if (record[field] && typeof record[field] === 'number') {
+            if (typeof record[field] === 'number') {
               record[field] = new Date(record[field]).toISOString();
             }
           });

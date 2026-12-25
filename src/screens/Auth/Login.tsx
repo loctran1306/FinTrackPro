@@ -1,9 +1,9 @@
+import { activateDatabase } from '@/models';
 import AppButton from '@/components/button/AppButton';
 import AppIcon from '@/components/common/AppIcon';
 import Screen from '@/components/common/Screen';
 import LoadingWithLogo from '@/components/loading/LoadingWithLogo';
 import { signInWithGoogle } from '@/services/auth/auth.service';
-import { deviceService } from '@/services/device/device.service';
 import { setSession } from '@/store/auth/auth.slice';
 import { useAppDispatch } from '@/store/hooks';
 import { getTransactionsThunk } from '@/store/transaction/transaction.thunk';
@@ -16,19 +16,21 @@ import { RADIUS } from '@/theme/constant';
 import { toast } from '@/utils/toast';
 import { useTheme } from '@shopify/restyle';
 import { Box, Text } from '@theme/components';
+import type { Session } from '@supabase/supabase-js';
 import React, { useCallback, useRef, useState } from 'react';
-import { Image, Platform, StyleSheet } from 'react-native';
+import { Image, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-export default function LoginScreen({ navigation }: any) {
+export default function LoginScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme<Theme>();
   const dispatch = useAppDispatch();
   const [loading, setLoading] = useState(false);
   const [loginComplete, setLoginComplete] = useState(false);
-  const loginResultRef = useRef<{ session: any; error: string | null } | null>(
-    null,
-  );
+  const loginResultRef = useRef<{
+    session: Session | null;
+    error: string | null;
+  } | null>(null);
 
   const handleLogin = async () => {
     setLoading(true);
@@ -52,24 +54,27 @@ export default function LoginScreen({ navigation }: any) {
 
   const handleProgressComplete = useCallback(async () => {
     const result = loginResultRef.current;
-    setLoading(false);
-
     if (!result) {
+      setLoading(false);
       setLoginComplete(false);
       return;
     }
 
     if (result.error) {
+      setLoading(false);
       toast.error(result.error);
       setLoginComplete(false);
     } else if (result.session) {
-      dispatch(setSession(result.session));
-      if (Platform.OS === 'android') {
-        if (result.session.user.id && result.session.user.id !== '') {
-          await deviceService.updateDeviceToken(result.session.user.id);
+      if (result.session.user?.id) {
+        try {
+          await activateDatabase(result.session.user.id);
+        } catch {
+          setLoading(false);
+          setLoginComplete(false);
+          toast.error(t('auth.system_error'));
+          return;
         }
-      }
-      if (result.session.user && result.session.user.id) {
+        dispatch(setSession(result.session));
         Promise.all([
           dispatch(getFinanceOverviewThunk()),
           dispatch(getWalletsThunk(result.session.user.id)),
@@ -80,15 +85,13 @@ export default function LoginScreen({ navigation }: any) {
               limit: 10,
             }),
           ),
-        ]).finally(() => {
-          navigation.replace('MainTab', { screen: 'Home' });
-          setLoginComplete(false);
-        });
+        ]);
       } else {
+        setLoading(false);
         setLoginComplete(false);
       }
     }
-  }, [dispatch, navigation]);
+  }, [dispatch, t]);
 
   return (
     <Screen edges={['top', 'bottom']} backgroundColor="main">
@@ -147,7 +150,8 @@ export default function LoginScreen({ navigation }: any) {
 
         <Text variant="label" textAlign="center" color="secondaryText">
           {t('auth.by_logging_in')} {'\n'}
-          <Text color="primary">{t('auth.terms_and_conditions')}</Text> {t('auth.of_our_terms_and_conditions')}
+          <Text color="primary">{t('auth.terms_and_conditions')}</Text>{' '}
+          {t('auth.of_our_terms_and_conditions')}
         </Text>
       </Box>
     </Screen>

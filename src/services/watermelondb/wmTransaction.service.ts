@@ -1,4 +1,4 @@
-import { database } from '@/models';
+import { accountDatabase, database } from '@/models';
 import Transaction from '@/models/Transaction';
 import Wallet from '@/models/Wallet';
 import { syncData } from '@/services/sync/syncDataSupabase';
@@ -265,16 +265,17 @@ export const createTransaction = async (data: {
   toWalletId?: string;
   userId: string;
 }) => {
+  const db = accountDatabase(data.userId);
   try {
-    const newTransaction = await database.write(async () => {
+    const newTransaction = await db.write(async () => {
       const recordsToBatch: any[] = [];
 
       // 1. Tìm ví gửi
-      const wallet = await database.get<Wallet>('wallets').find(data.walletId);
+      const wallet = await db.get<Wallet>('wallets').find(data.walletId);
       if (!wallet) throw new Error('Không tìm thấy ví');
 
       // 2. Tạo transaction
-      const txn = database.get<Transaction>('transactions').prepareCreate(t => {
+      const txn = db.get<Transaction>('transactions').prepareCreate(t => {
         t._raw.id = uuidv4();
         t.userId = data.userId;
         t.categoryId = data.categoryId;
@@ -295,7 +296,7 @@ export const createTransaction = async (data: {
 
       // 4. Nếu transfer → cập nhật ví nhận (to)
       if (data.type === 'transfer' && data.toWalletId) {
-        const toWallet = await database
+        const toWallet = await db
           .get<Wallet>('wallets')
           .find(data.toWalletId);
         if (toWallet) {
@@ -307,7 +308,7 @@ export const createTransaction = async (data: {
       }
 
       // 5. Thực thi batch
-      await database.batch(...recordsToBatch);
+      await db.batch(...recordsToBatch);
       return txn;
     });
 
@@ -336,8 +337,9 @@ export const updateTransaction = async (
     toWalletId: string | null;
   }>,
 ) => {
+  const db = accountDatabase(transaction.userId);
   try {
-    const updatedTransaction = await database.write(async () => {
+    const updatedTransaction = await db.write(async () => {
       const oldAmount = Number(transaction.amount) || 0;
       const newAmount =
         updates.amount !== undefined ? Number(updates.amount) : oldAmount;
@@ -357,7 +359,7 @@ export const updateTransaction = async (
       // Helper: load wallet vào Map (nếu chưa có)
       const ensureWallet = async (walletId: string): Promise<Wallet> => {
         if (!walletDeltas.has(walletId)) {
-          const w = await database.get<Wallet>('wallets').find(walletId);
+          const w = await db.get<Wallet>('wallets').find(walletId);
           if (!w) throw new Error(`Wallet not found: ${walletId}`);
           walletDeltas.set(walletId, { wallet: w, delta: 0 });
         }
@@ -442,6 +444,11 @@ export const updateTransaction = async (
 
       // ── Cập nhật transaction ──
       const txnUpdate = transaction.prepareUpdate(t => {
+        // Editing the financial details explicitly turns a pending adjustment
+        // into an ordinary transaction. A note-only edit keeps its intent.
+        if (newAmount !== oldAmount || newWalletId !== transaction.walletId || newType !== oldType) {
+          t.adjustmentTargetVnd = null;
+        }
         if (updates.amount !== undefined) t.amount = updates.amount;
         if (updates.note !== undefined) t.note = updates.note;
         if (updates.type !== undefined) t.type = updates.type;
@@ -453,7 +460,7 @@ export const updateTransaction = async (
       });
       recordsToBatch.push(txnUpdate);
 
-      await database.batch(...recordsToBatch);
+      await db.batch(...recordsToBatch);
       return txnUpdate;
     });
 
@@ -473,15 +480,16 @@ export const updateTransaction = async (
 // ============================================================
 
 export const deleteTransaction = async (transaction: Transaction) => {
+  const db = accountDatabase(transaction.userId);
   try {
     const amount = Number(transaction.amount) || 0;
     const type = transaction.type as 'expense' | 'income' | 'transfer';
 
-    await database.write(async writer => {
+    await db.write(async writer => {
       const recordsToBatch: any[] = [];
 
       // 1. Hoàn tác ví gửi (from)
-      const wallet = await database
+      const wallet = await db
         .get<Wallet>('wallets')
         .find(transaction.walletId);
       if (wallet) {
@@ -493,7 +501,7 @@ export const deleteTransaction = async (transaction: Transaction) => {
 
       // 2. Nếu transfer → hoàn tác ví nhận (to)
       if (type === 'transfer' && transaction.toWalletId) {
-        const toWallet = await database
+        const toWallet = await db
           .get<Wallet>('wallets')
           .find(transaction.toWalletId);
         if (toWallet) {
@@ -527,8 +535,9 @@ export const deleteTransaction = async (transaction: Transaction) => {
 // ============================================================
 
 export const deleteTransactionPermanently = async (transaction: Transaction) => {
+  const db = accountDatabase(transaction.userId);
   try {
-    await database.write(async writer => {
+    await db.write(async writer => {
       // Vì số dư đã được hoàn lại khi move vào trash bin (soft delete),
       // nên ở đây chỉ cần gọi prepareMarkAsDeleted để sync-delete vĩnh viễn
       const transactionDelete = transaction.prepareMarkAsDeleted();
@@ -543,15 +552,16 @@ export const deleteTransactionPermanently = async (transaction: Transaction) => 
 };
 
 export const restoreTransaction = async (transaction: Transaction) => {
+  const db = accountDatabase(transaction.userId);
   try {
     const amount = Number(transaction.amount) || 0;
     const type = transaction.type as 'expense' | 'income' | 'transfer';
 
-    await database.write(async writer => {
+    await db.write(async writer => {
       const recordsToBatch: any[] = [];
 
       // 1. Tìm và cập nhật ví gửi (from)
-      const wallet = await database
+      const wallet = await db
         .get<Wallet>('wallets')
         .find(transaction.walletId);
       if (wallet) {
@@ -563,7 +573,7 @@ export const restoreTransaction = async (transaction: Transaction) => {
 
       // 2. Nếu transfer → cập nhật ví nhận (to)
       if (type === 'transfer' && transaction.toWalletId) {
-        const toWallet = await database
+        const toWallet = await db
           .get<Wallet>('wallets')
           .find(transaction.toWalletId);
         if (toWallet) {

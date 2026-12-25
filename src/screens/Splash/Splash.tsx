@@ -1,38 +1,41 @@
+import { activateDatabase } from '@/models';
+import { toast } from '@/utils/toast';
+import { useTranslation } from 'react-i18next';
 import AppIcon from '@/components/common/AppIcon';
 import Screen from '@/components/common/Screen';
 import { checkSessionAndToken } from '@/lib/supabase';
 import { clearSession, setSession } from '@/store/auth/auth.slice';
 import { useAppDispatch } from '@/store/hooks';
 import { COLORS } from '@/theme';
-import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useEffect } from 'react';
 import { StatusBar, StyleSheet, Text, View } from 'react-native';
-import { RootStackParamList } from '../../navigation/types';
 
 const SplashScreen = () => {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-
   const dispatch = useAppDispatch();
-
+  const { t } = useTranslation();
   useEffect(() => {
+    let cancelled = false;
     const initApp = async () => {
       const { isAuthenticated, session } = await checkSessionAndToken();
-
+      if (cancelled) return;
       if (isAuthenticated && session?.user?.id) {
-        dispatch(setSession(session));
-        navigation.replace('MainTab', { screen: 'Home' });
-      } else {
-        dispatch(clearSession());
-        navigation.replace('AuthStack');
+        try {
+          await activateDatabase(session.user.id);
+          if (!cancelled) dispatch(setSession(session));
+          return;
+        } catch {
+          if (!cancelled) toast.error(t('auth.system_error'));
+        }
       }
+      if (!cancelled) dispatch(clearSession());
     };
-
     initApp();
-  }, [navigation, dispatch]);
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch, t]);
   return (
-    <Screen edges={[]} backgroundColor='highlight'>
+    <Screen edges={[]} backgroundColor="highlight">
       <StatusBar barStyle="dark-content" />
       <View style={styles.background}>
         <View style={styles.blurTopLeft} />

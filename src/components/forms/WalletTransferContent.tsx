@@ -1,4 +1,4 @@
-import { approveInbox, InboxItem } from '@/services/inbox/inbox.service';
+import { approveInbox, InboxError, InboxItem } from '@/services/inbox/inbox.service';
 import AppButton from '@/components/button/AppButton';
 import AppBottomSheet, {
   AppBottomSheetRef,
@@ -149,7 +149,7 @@ const WalletTransfer = ({
     try {
       setLoading(true);
       if (inboxItem) {
-        await approveInbox(inboxItem, {
+        const synced = await approveInbox(inboxItem, {
           amount,
           type: 'transfer',
           note,
@@ -157,7 +157,8 @@ const WalletTransfer = ({
           walletId: walletFrom.id,
           toWalletId: walletTo.id,
         });
-        toast.success(t('finance.transfer_success'));
+        if (synced) toast.success(t('finance.transfer_success'));
+        else toast.warning(t('inbox.sync_pending'));
       } else if (isEdit && transferData) {
         await updateTransaction(transferData.transaction, {
           walletId: walletFrom.id,
@@ -182,7 +183,12 @@ const WalletTransfer = ({
         toast.success(t('finance.transfer_success'));
       }
       onSaved();
-    } catch {
+    } catch (error) {
+      if (inboxItem) {
+        toast.error(error instanceof InboxError ? error.message : t('inbox.approval_error'));
+        if (error instanceof InboxError && error.changed) onSaved();
+        return;
+      }
       toast.error(
         isEdit
           ? t('finance.edit_transaction_error')

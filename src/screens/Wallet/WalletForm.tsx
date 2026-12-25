@@ -10,10 +10,7 @@ import {
   WALLET_TYPE_ICON,
   WALLET_TYPE_LABEL,
 } from '@/constants/wallet.const';
-import {
-  formatVNDInput,
-  parseVNDInput
-} from '@/helpers/currency.helper';
+import { formatVNDInput, parseVNDInput } from '@/helpers/currency.helper';
 import { database } from '@/models';
 import Wallet from '@/models/Wallet';
 import { navigateToMain } from '@/navigation/navigationRef';
@@ -49,7 +46,6 @@ type FormProps = {
   >['navigation'];
 };
 
-
 const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
   const { t } = useTranslation();
   const isEdit = !!walletId;
@@ -71,12 +67,8 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
     initialValues: {
       displayName: wallet?.displayName ?? '',
       walletType: defaultType,
-      initialBalance: wallet
-        ? wallet.initialBalance
-        : 0,
-      currentBalance: wallet
-        ? wallet.currentBalance
-        : 0,
+      initialBalance: wallet ? wallet.initialBalance : 0,
+      currentBalance: wallet ? wallet.currentBalance : 0,
       isActive: wallet?.isActive ?? true,
     },
     enableReinitialize: true,
@@ -92,9 +84,14 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
       }
       try {
         if (isEdit && wallet) {
+          if (wallet.userId !== session.user.id)
+            throw new Error('Wallet owner changed');
           await wmWallet.updateWallet(wallet, {
             displayName: values.displayName,
-            currentBalance: values.currentBalance,
+            currentBalance:
+              values.currentBalance === formWallet.initialValues.currentBalance
+                ? undefined
+                : values.currentBalance,
             isActive: values.isActive,
           });
           toast.success(t('finance.update_wallet_success'));
@@ -207,13 +204,20 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
               marginRight="m"
               style={{
                 backgroundColor:
-                  (WALLET_TYPE_COLOR[formWallet.values.walletType] ?? colors.primary) + '30',
+                  (WALLET_TYPE_COLOR[formWallet.values.walletType] ??
+                    colors.primary) + '30',
               }}
             >
               <AppIcon
-                name={(WALLET_TYPE_ICON[formWallet.values.walletType] ?? 'wallet') as any}
+                name={
+                  (WALLET_TYPE_ICON[formWallet.values.walletType] ??
+                    'wallet') as any
+                }
                 size={24}
-                color={WALLET_TYPE_COLOR[formWallet.values.walletType] ?? colors.primary}
+                color={
+                  WALLET_TYPE_COLOR[formWallet.values.walletType] ??
+                  colors.primary
+                }
               />
             </Box>
             <Box flex={1} style={{ minWidth: 0 }}>
@@ -262,10 +266,13 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
                   <Text
                     variant="label"
                     fontFamily={
-                      formWallet.values.walletType === wt ? 'semiBold' : 'regular'
+                      formWallet.values.walletType === wt
+                        ? 'semiBold'
+                        : 'regular'
                     }
                   >
-                    {WALLET_TYPE_LABEL[wt as keyof typeof WALLET_TYPE_LABEL] ?? wt}
+                    {WALLET_TYPE_LABEL[wt as keyof typeof WALLET_TYPE_LABEL] ??
+                      wt}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -276,9 +283,7 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
         {/* Số dư ban đầu (tạo mới) hoặc Số dư hiện tại (sửa) */}
         <Box marginBottom="l">
           <Text variant="label" marginBottom="s" color="secondaryText">
-            {isEdit
-              ? t('finance.balance')
-              : t('finance.amount')}
+            {isEdit ? t('finance.balance') : t('finance.amount')}
           </Text>
           <Box
             padding="l"
@@ -290,19 +295,19 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
               <AppInput
                 value={formatVNDInput(
                   isEdit
-                    ? formWallet.values.currentBalance
+                    ? Math.round(formWallet.values.currentBalance * 1000)
                     : formWallet.values.initialBalance,
                 )}
                 onChangeText={t =>
                   formWallet.setFieldValue(
                     isEdit ? 'currentBalance' : 'initialBalance',
-                    parseVNDInput(t),
+                    isEdit ? parseVNDInput(t) / 1000 : parseVNDInput(t),
                   )
                 }
                 placeholder="0"
                 keyboardType="number-pad"
                 noMargin
-                suffix=".000đ"
+                suffix={isEdit ? 'đ' : '.000đ'}
                 error={
                   isEdit
                     ? formWallet.errors.currentBalance
@@ -311,7 +316,6 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
                 required
               />
             </Box>
-
           </Box>
         </Box>
 
@@ -348,6 +352,7 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
 
         <Box gap="m">
           <AppButton
+            disabled={formWallet.isSubmitting}
             onPress={() => formWallet.handleSubmit()}
             backgroundColor="primary"
           >
@@ -372,9 +377,7 @@ const enhance = withObservables(
   ['walletId'],
   ({ walletId }: { walletId?: string }) => ({
     wallet: walletId
-      ? database.collections
-        .get<Wallet>('wallets')
-        .findAndObserve(walletId)
+      ? database.collections.get<Wallet>('wallets').findAndObserve(walletId)
       : of(null),
   }),
 );

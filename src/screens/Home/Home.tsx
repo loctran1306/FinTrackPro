@@ -53,7 +53,6 @@ export const HomeScreen = () => {
           await autoBillDueInstallmentItems(session.user.id);
         }
         await syncData();
-        // await clearAndPullData();
       } catch (err) {
         console.log('Đồng bộ thất bại:', err);
       }
