@@ -157,6 +157,8 @@ export const updateWallet = async (
       if (updates.displayName !== undefined)
         w.displayName = updates.displayName;
       if (updates.isActive !== undefined) w.isActive = updates.isActive;
+      if (updates.creditLimit !== undefined)
+        w.creditLimit = updates.creditLimit;
       if (delta) w.currentBalance = targetVnd / 1000;
     });
     await db.batch(edit, adjustment);

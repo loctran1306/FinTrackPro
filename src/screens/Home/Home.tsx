@@ -42,6 +42,7 @@ export const HomeScreen = () => {
     useState<WALLET_TYPE | null>(null);
   const [walletName, setWalletName] = useState('');
   const [walletAmount, setWalletAmount] = useState('');
+  const [walletCreditLimit, setWalletCreditLimit] = useState('');
   const [inboxCount, setInboxCount] = useState(0);
   const dispatch = useAppDispatch();
   const { session } = useAppSelector(state => state.auth);
@@ -92,12 +93,16 @@ export const HomeScreen = () => {
       walletType: selectedWalletType,
       initialBalance: Number(walletAmount),
       currentBalance: Number(walletAmount),
-      creditLimit: 0,
+      creditLimit:
+        selectedWalletType === WALLET_TYPE.CREDIT
+          ? Number(walletCreditLimit) || 0
+          : 0,
     };
     await createWallet(data);
     toast.success(t('finance.create_wallet_success'));
     setWalletName('');
     setWalletAmount('');
+    setWalletCreditLimit('');
     setSelectedWalletType(null);
     bottomSheetRef.current?.close();
   };
@@ -181,6 +186,16 @@ export const HomeScreen = () => {
           onChangeText={setWalletAmount}
           suffix=".000đ"
         />
+        {selectedWalletType === WALLET_TYPE.CREDIT && (
+          <AppBottomSheetInput
+            type="numeric"
+            label={t('finance.credit_limit')}
+            placeholder="0"
+            value={walletCreditLimit}
+            onChangeText={setWalletCreditLimit}
+            suffix=".000đ"
+          />
+        )}
         <Box>
           <AppButton
             disabled={!walletName || !walletAmount}

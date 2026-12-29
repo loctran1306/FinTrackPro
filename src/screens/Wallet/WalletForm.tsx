@@ -62,6 +62,7 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
     walletType: string;
     initialBalance: number;
     currentBalance: number;
+    creditLimit: number;
     isActive: boolean;
   }>({
     initialValues: {
@@ -69,6 +70,7 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
       walletType: defaultType,
       initialBalance: wallet ? wallet.initialBalance : 0,
       currentBalance: wallet ? wallet.currentBalance : 0,
+      creditLimit: wallet ? Number(wallet.creditLimit) || 0 : 0,
       isActive: wallet?.isActive ?? true,
     },
     enableReinitialize: true,
@@ -76,6 +78,7 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
       displayName: Yup.string().required(t('warning.enter_wallet_name')),
       initialBalance: Yup.number().min(0),
       currentBalance: Yup.number().min(0),
+      creditLimit: Yup.number().min(0),
     }),
     onSubmit: async values => {
       if (!session?.user?.id) {
@@ -92,6 +95,10 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
               values.currentBalance === formWallet.initialValues.currentBalance
                 ? undefined
                 : values.currentBalance,
+            creditLimit:
+              values.walletType === WALLET_TYPE.CREDIT
+                ? values.creditLimit
+                : undefined,
             isActive: values.isActive,
           });
           toast.success(t('finance.update_wallet_success'));
@@ -100,6 +107,10 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
             displayName: values.displayName,
             walletType: values.walletType,
             initialBalance: values.initialBalance,
+            creditLimit:
+              values.walletType === WALLET_TYPE.CREDIT
+                ? values.creditLimit
+                : 0,
             userId: session!.user!.id,
           });
           toast.success(t('finance.create_wallet_success'));
@@ -318,6 +329,33 @@ const WalletFormInner = ({ walletId, type, wallet, navigation }: FormProps) => {
             </Box>
           </Box>
         </Box>
+
+        {/* Hạn mức tín dụng (chỉ cho thẻ tín dụng) */}
+        {formWallet.values.walletType === WALLET_TYPE.CREDIT && (
+          <Box marginBottom="l">
+            <Text variant="label" marginBottom="s" color="secondaryText">
+              {t('finance.credit_limit')}
+            </Text>
+            <Box
+              padding="l"
+              borderRadius={RADIUS.xl}
+              backgroundColor="card"
+              style={{ borderWidth: 1, borderColor: colors.card }}
+            >
+              <AppInput
+                value={formatVNDInput(formWallet.values.creditLimit)}
+                onChangeText={t =>
+                  formWallet.setFieldValue('creditLimit', parseVNDInput(t))
+                }
+                placeholder="0"
+                keyboardType="number-pad"
+                noMargin
+                suffix=".000đ"
+                error={formWallet.errors.creditLimit}
+              />
+            </Box>
+          </Box>
+        )}
 
         {/* Trạng thái hoạt động (chỉ khi sửa) */}
         {isEdit && (
