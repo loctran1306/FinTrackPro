@@ -123,6 +123,10 @@ export function toWholeVnd(amount: number): number {
   return vnd;
 }
 
+export function toRoundedThousandVnd(amount: number): number {
+  return Math.max(1000, Math.round(toWholeVnd(amount) / 1000) * 1000);
+}
+
 export async function approveInbox(item: InboxItem, value: InboxApproval) {
   if (
     !value.walletId ||
@@ -137,14 +141,14 @@ export async function approveInbox(item: InboxItem, value: InboxApproval) {
   if (!global.isSyncEnabled) throw new InboxError('inbox.sync_required');
   const { data, error } = await supabase.rpc('approve_inbox', {
     p_inbox_id: item.id,
-    p_amount_vnd: toWholeVnd(value.amount),
+    p_amount_vnd: toRoundedThousandVnd(value.amount),
     p_type: value.type,
     p_wallet_id: value.walletId,
     p_date: value.date,
     p_note: value.note,
     p_to_wallet_id: value.type === 'transfer' ? value.toWalletId : null,
     p_category_id: value.type === 'expense' ? value.categoryId ?? null : null,
-    p_held_amount_vnd: value.held ? toWholeVnd(value.held.amount) : null,
+    p_held_amount_vnd: value.held ? toRoundedThousandVnd(value.held.amount) : null,
     p_held_wallet_id: value.held?.walletId ?? null,
     p_held_note: value.held?.note ?? null,
   });

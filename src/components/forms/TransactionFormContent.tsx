@@ -73,7 +73,10 @@ const TransactionFormEnhanced = ({
       : 'expense',
   );
   const [amount, setAmount] = useState<number>(
-    initialDraft?.amount ?? inboxItem?.parsed_amount ?? 0,
+    initialDraft?.amount ??
+      (inboxItem?.parsed_amount != null
+        ? Math.max(1, Math.round(inboxItem.parsed_amount))
+        : 0),
   );
   const [note, setNote] = useState(initialDraft?.note ?? inboxItem?.note ?? '');
   const [date, setDate] = useState(

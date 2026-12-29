@@ -99,8 +99,10 @@ async function sha256Hex(value: string) {
   ).join('');
 }
 
+type BankName = 'MBBank' | 'Sacombank' | 'Techcombank' | 'Shinhan' | null;
+
 function extractNote(
-  bank: 'MBBank' | 'Sacombank' | 'Techcombank' | null,
+  bank: BankName,
   message: string,
 ): string | null {
   let raw: string | undefined;
@@ -119,6 +121,10 @@ function extractNote(
     const balanceIdx = lines.findIndex((line) => /\bs[ốo]\s*d[ưu](?![\p{L}\p{N}_])/iu.test(line));
     const desc = balanceIdx >= 0 ? lines.slice(balanceIdx + 1).join(' ') : '';
     raw = desc.replace(/\.?\s*M[ãa]\s*tham\s*chi[ếe]u\b.*$/iu, '');
+  } else if (bank === 'Shinhan') {
+    raw = message.match(
+      /c[ửu]a\s*h[àa]ng\s*:\s*(.+?)(?=\s*(?:H[ạa]n\s*m[ứu]c|[\r\n|]|$))/iu,
+    )?.[1];
   }
   const cleaned = raw
     ?.replace(/\b\d{8,}\b/g, '')
@@ -129,7 +135,7 @@ function extractNote(
 }
 
 function formatRawMessage(
-  bank: 'MBBank' | 'Sacombank' | 'Techcombank' | null,
+  bank: BankName,
   message: string,
 ): string {
   if (bank === 'MBBank') {
@@ -149,6 +155,12 @@ function formatRawMessage(
       '$1xxx VND',
     );
   }
+  if (bank === 'Shinhan') {
+    return message.replace(
+      /(h[ạa]n\s*m[ứu]c\s*t[íi]n\s*d[ụu]ng\s*c[òo]n\s*l[ạa]i\s*:\s*)[+\-]?[\d,.]+\s*(?:VND|VNĐ|đ|d)?/giu,
+      '$1xxx VND',
+    );
+  }
   if (bank !== 'Techcombank') return message;
   return message
     .replace(
@@ -164,7 +176,7 @@ function formatRawMessage(
 export interface BankSuggestion {
   user_id: string;
   webhook_credential_id?: string;
-  sender_app: 'MBBank' | 'Sacombank' | 'Techcombank' | null;
+  sender_app: BankName;
   raw_message: string;
   parsed_amount: string | null;
   parsed_type: 'expense' | 'transfer';
@@ -311,8 +323,16 @@ export async function handleWebhook(
     !isMbVisa &&
     (/s[ốo]\s*ti[ềe]n\s*gd\s*[:=]\s*[\+\-–−]\s*[\d,.]+/iu.test(message) ||
       /(?:^|[\r\n|])\s*[\+\-–−]\s*VND\s*[\d,.]+/iu.test(message));
-  const bank = isMbVisa
+  const isShinhan =
+    /shinhan|\bsol\s*vietnam\b/i.test(
+      [sender, title, message].filter(Boolean).join(' '),
+    ) ||
+    /giao\s*d[ịi]ch\s*[đd][ưu][ợo]c\s*ch[ấa]p\s*nh[ậa]n[\s\S]*s[ốo]\s*ti[ềe]n\s*:\s*[\d,.]+[\s\S]*c[ửu]a\s*h[àa]ng\s*:/iu
+      .test(message);
+  const bank: BankName = isMbVisa
     ? 'MBBank'
+    : isShinhan
+    ? 'Shinhan'
     : isTcbFormat || /techcombank|\btcb\b/i.test([sender, title, message].filter(Boolean).join(' '))
     ? 'Techcombank'
     : /sacombank/i.test(source)
@@ -360,9 +380,18 @@ export async function handleWebhook(
     tcbAmountMatch?.[1] === '+';
   if (credit) return ignored('Bỏ qua giao dịch nhận tiền (income)');
 
+  const shinhanAmountMatch = bank === 'Shinhan'
+    ? movement.match(/s[ốo]\s*ti[ềe]n\s*:\s*([\d,.]+)(?:\s*(?:VND|VNĐ|đ|d))?(?![\p{L}\p{N}_])/iu)
+    : null;
   let vnd: string | null | undefined;
   if (tcbAmountMatch) {
     const token = tcbAmountMatch[2];
+    const digits = /^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+)$/.test(token)
+      ? token.replace(/[,.]/g, '').replace(/^0+/, '')
+      : '';
+    vnd = digits && digits.length <= 15 ? digits : null;
+  } else if (shinhanAmountMatch) {
+    const token = shinhanAmountMatch[1];
     const digits = /^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+)$/.test(token)
       ? token.replace(/[,.]/g, '').replace(/^0+/, '')
       : '';
@@ -377,7 +406,7 @@ export async function handleWebhook(
       vnd.slice(-3).padStart(3, '0')
     : null;
   const withdrawal = kind === 'withdrawal';
-  const plx = bank === 'Sacombank' && /PLX/i.test(message);
+  const plx = (bank === 'Sacombank' || bank === 'Shinhan') && /PLX/i.test(message);
   const category = withdrawal
     ? null
     : bank === 'MBBank' || bank === 'Techcombank'

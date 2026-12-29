@@ -54,14 +54,14 @@ test('approval and held transfer use one RPC, then sync', async () => {
   expect(supabase.rpc).toHaveBeenCalledWith('approve_inbox', {
     p_inbox_id: item.id,
     p_type: 'expense',
-    p_amount_vnd: 1500,
+    p_amount_vnd: 2000,
     p_wallet_id: 'credit',
     p_to_wallet_id: null,
     p_category_id: 'food',
     p_note: 'demo',
     p_date: expense.date,
     p_held_wallet_id: 'jar',
-    p_held_amount_vnd: 500,
+    p_held_amount_vnd: 1000,
     p_held_note: 'held',
   });
   expect(syncData).toHaveBeenCalledTimes(1);

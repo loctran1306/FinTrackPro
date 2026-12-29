@@ -527,6 +527,34 @@ Deno.test('Techcombank expenses are parsed and income is ignored', async () => {
   equal(mbVisaWrites[0].row.raw_message.includes('Hạn mức còn lại: xxx VND'), true);
   equal(mbVisaWrites[0].row.raw_message.includes('40,823,444'), false);
 
+  // Shinhan (SOL Vietnam) credit card alert without VND suffix.
+  const shinhanWrites: { row: BankSuggestion; category: string | null }[] = [];
+  const shinhanRes = await handleWebhook(
+    request(
+      'Giao dịch được chấp nhận TRAN THANH LOC(**87) Thời gian: 29-12-2026 08:33 Số tiền: 79,994 Cửa hàng: PLX_SAI GON_CH08 Hạn mức tín dụng còn lại: 32,920,006',
+      { sender_app: 'SOL Vietnam', title: 'Giao dịch thẻ được duyệt' },
+    ),
+    config,
+    (row, category) => {
+      shinhanWrites.push({ row, category });
+      return Promise.resolve({ id: 'fixture', status: row.status });
+    },
+  );
+  equal(shinhanRes.status, 200);
+  equal(shinhanWrites.length, 1);
+  equal(shinhanWrites[0].row.sender_app, 'Shinhan');
+  equal(shinhanWrites[0].row.parsed_type, 'expense');
+  equal(shinhanWrites[0].row.parsed_amount, '79.994');
+  equal(shinhanWrites[0].row.note, 'PLX_SAI GON_CH08');
+  equal(shinhanWrites[0].category, 'Phương tiện');
+  equal(
+    shinhanWrites[0].row.raw_message.includes(
+      'Hạn mức tín dụng còn lại: xxx VND',
+    ),
+    true,
+  );
+  equal(shinhanWrites[0].row.raw_message.includes('32,920,006'), false);
+
   // Even if sender_app is omitted, detect Techcombank from "Số tiền GD: +/- ...".
   const writesNoSender: { row: BankSuggestion; category: string | null }[] = [];
   const resNoSender = await handleWebhook(
