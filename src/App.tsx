@@ -47,24 +47,24 @@ const AppContent = () => {
   const dispatch = useAppDispatch();
   const connected = useAppSelector(state => state.global.isNetworkConnected);
 
-  // OTA
   useEffect(() => {
-    async function onFetchUpdateAsync() {
+    if (__DEV__ || !Updates.isEnabled) return;
+
+    async function applyUpdate() {
       try {
         const update = await Updates.checkForUpdateAsync();
-        if (update.isAvailable) {
-          await Updates.fetchUpdateAsync();
-          await Updates.reloadAsync(); // Tự động khởi động lại app để áp dụng code mới
+        if (update.isAvailable || update.isRollBackToEmbedded) {
+          const fetched = await Updates.fetchUpdateAsync();
+          if (fetched.isNew || fetched.isRollBackToEmbedded) {
+            await Updates.reloadAsync();
+          }
         }
       } catch (error) {
-        console.log(`Error fetching latest Expo update: ${error}`);
+        console.warn(`Error fetching latest Expo update: ${error}`);
       }
     }
 
-    if (!__DEV__) {
-      // Chỉ chạy khi app là bản Release (ipa)
-      onFetchUpdateAsync();
-    }
+    applyUpdate();
   }, []);
 
   // Realtime wallets - chạy ở App level để không bị unmount khi navigate (tránh lỗi đăng ký lại)

@@ -5,6 +5,7 @@ import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import Firebase
 import GoogleSignIn
+internal import EXUpdates
 
 @main
 class AppDelegate: ExpoAppDelegate {
@@ -133,6 +134,9 @@ class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
 #if DEBUG
     return RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
 #else
+    if AppController.isInitialized(), let updateURL = AppController.sharedInstance.launchAssetUrl() {
+      return updateURL
+    }
     return Bundle.main.url(forResource: "main", withExtension: "jsbundle")
 #endif
   }

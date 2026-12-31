@@ -1,6 +1,7 @@
 {
   "name": "FinTrackPro",
   "displayName": "FinTrackPro",
+  "slug": "fintrackpro",
   "extra": {
     "eas": {
       "projectId": "5d4e9e97-57f5-45ac-bd59-42a2c0183247"
@@ -14,6 +15,10 @@
       "expo-channel-name": "production"
     }
   },
-  "android": {},
-  "ios": {}
+  "android": {
+    "package": "com.fintrackpro"
+  },
+  "ios": {
+    "bundleIdentifier": "com.ttloc.Fintrackpro"
+  }
 }

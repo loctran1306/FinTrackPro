@@ -22,6 +22,7 @@
 		95F2C44C93D47D5E10D35B00 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8A0F0A207658E6FF214B1D9 /* ExpoModulesProvider.swift */; };
 		A2D3D346B94B42C0846E8E62 /* LexendDeca-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3352711E34824A4EA07511A0 /* LexendDeca-ExtraBold.ttf */; };
 		BF65764E2F3B7A9800A1DCE5 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = BF65764D2F3B7A9800A1DCE5 /* GoogleService-Info.plist */; };
+		FA2200000000000000000002 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = FA2200000000000000000001 /* Expo.plist */; };
 		CDDBDB02B67A4EB2982250D6 /* LexendDeca-ExtraLight.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 12BC475EDE864D90BE63828F /* LexendDeca-ExtraLight.ttf */; };
 		D76EDC0C2E374035A2B04340 /* LexendDeca-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C4E6082C88D74A5AA5880320 /* LexendDeca-Bold.ttf */; };
 		D9C28A0DD258430689F1B00A /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 77CBDCBA18B745958F053957 /* OFL.txt */; };
@@ -51,6 +52,7 @@
 		8C34563593CF403A8B54E9D8 /* LexendDeca-Light.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "LexendDeca-Light.ttf"; path = "../assets/fonts/static/LexendDeca-Light.ttf"; sourceTree = "<group>"; };
 		8CD292C2E52A42B491488149 /* LexendDeca-SemiBold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "LexendDeca-SemiBold.ttf"; path = "../assets/fonts/static/LexendDeca-SemiBold.ttf"; sourceTree = "<group>"; };
 		BF65764D2F3B7A9800A1DCE5 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		FA2200000000000000000001 /* Expo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Expo.plist; path = FinTrackPro/Supporting/Expo.plist; sourceTree = "<group>"; };
 		C4E6082C88D74A5AA5880320 /* LexendDeca-Bold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "LexendDeca-Bold.ttf"; path = "../assets/fonts/static/LexendDeca-Bold.ttf"; sourceTree = "<group>"; };
 		D8A0F0A207658E6FF214B1D9 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-FinTrackPro/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
@@ -82,6 +84,7 @@
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 				BF65764D2F3B7A9800A1DCE5 /* GoogleService-Info.plist */,
+				FA2200000000000000000001 /* Expo.plist */,
 			);
 			name = FinTrackPro;
 			sourceTree = "<group>";
@@ -242,6 +245,7 @@
 				F83412CFDCB942EC97560D5E /* LexendDeca-Regular.ttf in Resources */,
 				63367BA0555C4E33B91A26FA /* LexendDeca-Black.ttf in Resources */,
 				BF65764E2F3B7A9800A1DCE5 /* GoogleService-Info.plist in Resources */,
+				FA2200000000000000000002 /* Expo.plist in Resources */,
 				6CAE481CB45D4687BD460693 /* LexendDeca-Thin.ttf in Resources */,
 				CDDBDB02B67A4EB2982250D6 /* LexendDeca-ExtraLight.ttf in Resources */,
 				201B76AC99154DF980298D41 /* LexendDeca-SemiBold.ttf in Resources */,
